@@ -309,6 +309,12 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const sent = await submitRequest({ targetType: 'all_barangays' });
       assert.equal(sent.status, 201, await sent.clone().text());
       const dataRequest = (await sent.json()).data;
+      const requestStatus = await request('/api/dormigo/portal-chat', adminCookie, {
+        method: 'POST', headers: body.headers, body: JSON.stringify({ message: `Status of data request #${dataRequest.id}` })
+      });
+      assert.equal(requestStatus.status, 200, await requestStatus.clone().text());
+      assert.match((await requestStatus.json()).data.reply, /Approved audience test.*active.*2027-12-01/);
+
       assert.ok(JSON.parse(dataRequest.targetBarangays).includes('Review Barangay'));
       const received = await (await request('/barangay-dashboard/api/data-requests', officialCookie)).json();
       assert.ok(received.data.some(item => item.id === dataRequest.id));
@@ -666,6 +672,13 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         assert.equal(partial.status, 200, await partial.clone().text());
         assert.equal((await partial.json()).data.status, 'pending');
         assert.equal(Number((await rental.reload()).balance), balance + 500);
+        const invoiceStatus = await request('/api/dormigo/portal-chat', ownerCookie, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: `Magkano ang balance ng invoice #${advance.id}?` })
+        });
+        assert.equal(invoiceStatus.status, 200, await invoiceStatus.clone().text());
+        assert.match((await invoiceStatus.json()).data.reply, /Remaining balance: ₱500\.00/);
+
         assert.equal((await request(historyUrl + '/' + advance.id + '/submit', tenantCookie, cash(month, '500'))).status, 200);
 
         const settled = await confirm(await OwnerPayment.findByPk(advance.id));
