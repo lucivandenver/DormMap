@@ -1,3 +1,4 @@
+import { hasRecordedRentProof } from './rentPaymentRecords.js';
 import { photoType } from './propertyPhotoService.js';
 import { findActiveRental } from './rentalIdentityService.js';
 import { randomUUID } from 'node:crypto';
@@ -28,10 +29,10 @@ export async function storeReviewFile(file, userId, scope = 'registration', tran
   const id = randomUUID();
   let filename = path.basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, '_').slice(-200);
   const bytes = file.buffer || await readFile(file.path);
-  if (scope === 'barangay-registration' &&
+  if (['barangay-registration', 'tenant-registration'].includes(scope) &&
       photoType(bytes) !== file.mimetype &&
       !(file.mimetype === 'application/pdf' && bytes.subarray(0, 5).toString('ascii') === '%PDF-')) {
-    throw Object.assign(new Error('Upload a valid JPG, PNG, WebP, or PDF government ID.'), { status: 422 });
+    throw Object.assign(new Error('Upload a valid JPG, PNG, WebP, or PDF ID.'), { status: 422 });
   }
   if (['payment-qr', 'payment-proof', 'reservation-proof'].includes(scope)) {
     const type = photoType(bytes);
@@ -52,10 +53,12 @@ async function canReview(viewer, file) {
     return rental?.ownerId === file.userId;
   }
   if (file.scope === 'payment-proof') {
-    return viewer.accountType === 'boarding_house_owner' && Boolean(await OwnerPayment.findOne({
-      where: { ownerId: viewer.id, paymentProofUrl: `/documents/${file.id}/${file.filename}` },
-      attributes: ['id']
-    }));
+    if (viewer.accountType !== 'boarding_house_owner') return false;
+    const url = `/documents/${file.id}/${file.filename}`;
+    const bill = await OwnerPayment.findOne({
+      where: { ownerId: viewer.id, paymentProofUrl: url }, attributes: ['id']
+    });
+    return Boolean(bill) || await hasRecordedRentProof(viewer.id, url);
   }
   if (file.scope === 'reservation-proof') {
     return viewer.accountType === 'boarding_house_owner' && Boolean(await TenantApplication.findOne({

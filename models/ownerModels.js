@@ -94,6 +94,7 @@ const manualPaymentColumns = {
   submittedPaidDate: { type: DataTypes.DATEONLY, allowNull: true },
   submittedReference: { type: DataTypes.STRING, allowNull: true },
   submittedAmount: { type: DataTypes.DECIMAL(10,2), allowNull: true },
+  installments: { type: DataTypes.JSON, allowNull: true },
   amountPaid: { type: DataTypes.DECIMAL(10,2), allowNull: true },
   paymentProofUrl: { type: DataTypes.STRING, allowNull: true },
 };

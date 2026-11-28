@@ -1174,6 +1174,13 @@ async function loadOverview() {
         label: 'Approved Reports',
         icon: '<svg class="w-5 h-5 text-emerald-800" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/></svg>'
       },
+      approvedReservationsThisMonth: {
+        label: 'Approved reservations this month', icon: '<i class="fa-regular fa-calendar-check" aria-hidden="true"></i>'
+      },
+      reservationCollections: {
+        label: 'Reservation collections this month', icon: '₱',
+        format: value => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
+      },
       pendingRenewals: {
         label: 'Pending Renewals',
         icon: '<svg class="w-5 h-5 text-emerald-800" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>'
@@ -1214,7 +1221,7 @@ async function loadOverview() {
           ${cfg.icon}
         </div>
         <div class="flex-1 min-w-0">
-          <p class="text-xl font-bold text-slate-900 tracking-tight leading-none">${d.cards[k] ?? 0}</p>
+          <p class="text-xl font-bold text-slate-900 tracking-tight leading-none">${cfg.format ? cfg.format(d.cards[k] ?? 0) : (d.cards[k] ?? 0)}</p>
           <p class="text-xs font-medium text-slate-500 mt-1 truncate">${cfg.label}</p>
         </div>
       </article>
@@ -1305,7 +1312,19 @@ function applyGisFilters() {
 
   // 1. Process Boarding Houses
   if (typeFilter === 'all' || typeFilter === 'owner') {
-    gisRawData.owners.forEach(o => {
+    const properties = gisRawData.owners.flatMap(owner => [
+      owner,
+      ...(owner.branches || []).filter(branch => branch.approvalStatus === 'approved' &&
+        branch.latitude != null && branch.longitude != null &&
+        String(branch.latitude).trim() && String(branch.longitude).trim() &&
+        Number.isFinite(Number(branch.latitude)) && Number.isFinite(Number(branch.longitude))
+      ).map(branch => ({
+        ...owner, boardingHouseName: branch.name, boardingHouseAddress: branch.address,
+        barangay: branch.barangay || owner.barangay, lat: Number(branch.latitude), lng: Number(branch.longitude),
+        roomsAvailable: null, boardingHousePicture: null, branchPin: true
+      }))
+    ]);
+    properties.forEach(o => {
       // Search filter
       const name = (o.boardingHouseName || '').toLowerCase();
       const ownerName = (o.fullName || '').toLowerCase();
@@ -1358,7 +1377,7 @@ function applyGisFilters() {
             <p style="margin: 0 0 8px; font-size: 11px; color: #64748b;">📍 ${esc(o.boardingHouseAddress || o.barangay || 'Bongabong')}</p>
             <div style="font-size: 11px; color: #334155; margin-bottom: 10px; background: #f8fafc; padding: 8px; border-radius: 8px; border: 1px solid #f1f5f9; display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
               <div>Owner: <b class="block truncate">${esc(o.fullName)}</b></div>
-              <div>Vacant Rooms: <b style="color: #047857;" class="block">${o.roomsAvailable ?? 0}</b></div>
+              <div>Vacant Rooms: <b style="color: #047857;" class="block">${o.branchPin ? '—' : (o.roomsAvailable ?? 0)}</b></div>
             </div>
             <button onclick="inspectHouse(${o.id})" style="width: 100%; background: #047857; color: white; border: none; border-radius: 8px; padding: 8px; font-size: 12px; font-weight: 700; cursor: pointer; display: flex; items-center; justify-content: center; gap: 6px;">
               🔍 Inspect House Details
@@ -1825,9 +1844,13 @@ async function inspectSubmission(id) {
       </div>
 
       <div class="flex justify-end gap-2 pt-3 border-t">
-        <button class="button !bg-amber-600 !text-white text-xs" onclick="executeReviewSubmission(${s.id}, 'revision')">Request Revision</button>
-        <button class="button !bg-rose-600 !text-white text-xs" onclick="executeReviewSubmission(${s.id}, 'reject')">Reject</button>
-        <button class="button !bg-emerald-700 !text-white text-xs" onclick="executeReviewSubmission(${s.id}, 'approve')">Approve Submission</button>
+        <select id="submissionReviewAction" class="field" aria-label="Submission review action">
+          <option value="">Choose review action</option>
+          <option value="approve">Approve submission</option>
+          <option value="revision">Request revision</option>
+          <option value="reject">Reject</option>
+        </select>
+        <button type="button" class="button" onclick="executeReviewSubmission(${Number(s.id)}, document.getElementById('submissionReviewAction').value)">Apply</button>
       </div>
     `;
 
@@ -1836,6 +1859,7 @@ async function inspectSubmission(id) {
 }
 
 async function executeReviewSubmission(id, action) {
+  if (!action) return toast('Choose a review action.', true);
   const remarks = document.getElementById('adminReviewRemarksInput').value;
   if ((action === 'revision' || action === 'reject') && !remarks.trim()) {
     toast('Please enter review remarks to guide the barangay official on the required revisions.', true);
@@ -2039,19 +2063,21 @@ async function loadOwners(page = ownerCurrentPage) {
       <tr>
         <td><b>${esc(x.fullName)}</b><br><span class="text-xs text-slate-500">${esc(x.boardingHouseName || 'No Property')} · ${esc(x.email)}</span></td>
         <td>${esc(x.barangay || '—')}
-          ${x.branches?.length ? `<ul class="mt-1 text-xs text-slate-500">${x.branches.map(branch => `<li>Branch ${branch.number} · ${esc(branch.barangay || 'No barangay')} · ${esc(branch.status)}</li>`).join('')}</ul>` : ''}
+          ${x.branches?.length ? `<ul class="mt-1 text-xs text-slate-500">${x.branches.map(branch => `<li>${esc(branch.name || ('Branch ' + branch.number))} · ${esc(branch.barangay || 'No barangay')} · ${esc(branch.status)}</li>`).join('')}</ul>` : ''}
         </td>
-        <td><button type="button" class="button secondary text-xs" onclick="openOwnerDocuments(${Number(x.id)})">Review documents</button></td>
+        <td>${x.supportingDocuments || x.validIdPicture || x.businessPermit || x.barangayClearance ? 'On file' : '—'}</td>
         <td><span class="badge status-${esc(x.applicationStatus)}">${esc(x.applicationStatus)}</span></td>
         <td>${new Date(x.createdAt).toLocaleDateString()}</td>
         <td>
           <select class="field text-sm" aria-label="Actions for ${esc(x.fullName)}" onchange="selectOwnerAction(this, ${Number(x.id)})">
             <option value="">Choose action</option>
+            <option value="documents">Review documents</option>
             <option value="tenants">View tenants</option>
             <optgroup label="Application review">
               <option value="approve">Approve</option>
               <option value="revision">Request revision</option>
               <option value="reject">Reject</option>
+              ${x.applicationStatus === 'suspended' ? '' : '<option value="suspend">Suspend owner</option>'}
             </optgroup>
             <optgroup label="Public map">
               <option value="${x.publicMapUnregistered ? 'registered' : 'unregistered'}">${x.publicMapUnregistered ? 'Mark registered' : 'Mark unregistered'}</option>
@@ -2092,8 +2118,9 @@ document.getElementById('ownerDocumentDialog').addEventListener('close', () => {
 function selectOwnerAction(select, id) {
   const action = select.value;
   select.value = '';
-  if (action === 'tenants') openOwnerTenantAssignments(id);
-  else if (['approve', 'revision', 'reject'].includes(action)) reviewOwner(id, action);
+  if (action === 'documents') openOwnerDocuments(id);
+  else if (action === 'tenants') openOwnerTenantAssignments(id);
+  else if (['approve', 'revision', 'reject', 'suspend'].includes(action)) reviewOwner(id, action);
   else if (action) reviewOwnerMap(id, action);
 }
 
@@ -2117,7 +2144,7 @@ async function reviewOwnerMap(id, action) {
   catch (e) { toast(e.message, true); }
 }
 async function reviewOwner(id, action) {
-  const note = action === 'approve' ? 'Approved by BPLO.' : prompt('Review note (required for rejection/revision):');
+  const note = action === 'approve' ? 'Approved by BPLO.' : prompt('Enter a review note:');
   if (note === null) return;
   try {
     await request(`${api}/owners/${id}/review`, { method: 'PATCH', body: JSON.stringify({ action, note }) });
@@ -2140,9 +2167,12 @@ async function loadPermitRenewals() {
         <td>${esc(r.currentExpirationDate || '—')}</td>
         <td>${esc(r.requestedRenewalDate || '—')}</td>
         <td><span class="badge status-${esc(r.status)}">${esc(r.status.replace(/_/g, ' '))}</span></td>
-        <td class="space-x-1 text-xs">
-          <button class="button !bg-emerald-700 !text-white !py-1 !px-2.5" onclick="reviewRenewal(${r.id}, 'approve')">Approve</button>
-          <button class="button !bg-rose-600 !text-white !py-1 !px-2.5" onclick="reviewRenewal(${r.id}, 'reject')">Reject</button>
+        <td class="text-xs">
+          <select class="field" aria-label="Permit renewal action" onchange="const action = this.value; this.value = ''; if (action) reviewRenewal(${Number(r.id)}, action)">
+            <option value="">Choose action</option>
+            <option value="approve">Approve</option>
+            <option value="reject">Reject</option>
+          </select>
         </td>
       </tr>
     `).join('') : '<tr><td colspan="7" class="text-center text-slate-500 py-6">No permit renewal requests.</td></tr>';
@@ -2150,7 +2180,8 @@ async function loadPermitRenewals() {
 }
 
 async function reviewRenewal(id, action) {
-  const notes = prompt(`Enter notes for ${action}:`) || '';
+  const notes = prompt(`Enter notes for ${action}:`);
+  if (notes === null) return;
   try {
     await request(api + `/permit-renewals/${id}/review`, {
       method: 'PATCH',
@@ -2431,5 +2462,5 @@ document.getElementById('announcementForm').onsubmit = async (e) => {
 // The shared navigation script restores a recognized deep link.
 if (!Array.from(document.querySelectorAll('#adminNav [data-panel]')).some(button => '#' + button.dataset.panel === location.hash)) loadOverview();
 </script>
-{{> dormigoWidget portal=true}}
+{{> dormigoWidget portal=true portalLabel="BPLO Admin"}}
 {{> footer}}

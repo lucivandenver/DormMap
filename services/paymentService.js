@@ -28,7 +28,8 @@ export const initiateRentPayment = async ({ user, billingMonth, tenantPaymentId 
   if (tenantPaymentId) {
     bill = await OwnerPayment.findOne({ where: { id: tenantPaymentId, ownerId: owner.id, tenantId: tenantRec.id }, transaction, lock: transaction.LOCK.UPDATE });
     if (!bill) throw new Error('This billing record does not belong to your tenancy.');
-    if (bill.status === 'paid') throw new Error('This billing record is already paid.');
+    if (bill.status !== 'pending') throw new Error('This billing record is not payable.');
+    if (Number(bill.amountPaid) > 0) throw new Error('Submit the remaining balance through the tenant portal.');
     if (bill.month && bill.month !== month) throw new Error('The selected month does not match this bill.');
   }
   const baseAmount = Number(bill ? bill.amount : tenantRec.monthlyRent ?? room?.rentalPrice ?? 0);

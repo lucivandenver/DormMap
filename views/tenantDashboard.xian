@@ -1532,8 +1532,9 @@
             <td class="p-3.5">${p.paidDate || '—'}</td>
             <td class="p-3.5 text-rose-600">₱${Number(p.penalty || 0).toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
             <td class="p-3.5">
-              <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${declined ? 'bg-rose-100 text-rose-800' : isPaid || submitted ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${isPaid ? 'CONFIRMED' : declined ? 'DECLINED' : submitted ? 'SUBMITTED SUCCESSFULLY' : 'PENDING'}</span>
+              <span class="px-2.5 py-1 rounded-full text-[10px] font-bold ${declined ? 'bg-rose-100 text-rose-800' : isPaid || submitted ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${isPaid ? 'CONFIRMED' : declined ? 'DECLINED' : submitted ? 'SUBMITTED SUCCESSFULLY' : p.confirmedAmount > 0 ? 'PARTIALLY PAID' : 'PENDING'}</span>
               ${p.submittedAmount != null ? `<p class="mt-1 text-xs text-slate-500">Reported paid · ₱${Number(p.submittedAmount).toFixed(2)}</p>` : ''}
+              ${!isPaid && p.confirmedAmount > 0 ? `<p class="mt-1 text-xs font-semibold">Paid ₱${Number(p.confirmedAmount).toFixed(2)} / ₱${(Number(p.amount) + Number(p.penalty || 0)).toFixed(2)} · Balance ₱${Number(p.remainingAmount).toFixed(2)}</p>` : ''}
               ${isPaid ? `<p class="mt-1 text-xs font-semibold text-emerald-800">Confirmed paid · ₱${Number(p.amountPaid ?? (Number(p.amount) + Number(p.penalty || 0))).toFixed(2)}</p>` : ''}
               ${p.reviewNotes ? `<p class="mt-2 whitespace-pre-wrap text-xs text-slate-600">Owner notes · ${escapeMessage(p.reviewNotes)}</p>` : ''}
               ${p.reviewDate ? `<p class="mt-1 text-xs text-slate-500">${declined ? 'Declined' : 'Confirmed'} on ${escapeMessage(p.reviewDate)}</p>` : ''}
@@ -1624,8 +1625,8 @@
     rentPaymentForm.elements.paidDate.value = rentPaymentToday;
     rentPaymentForm.elements.paidDate.max = rentPaymentToday;
     const amount = Number(bill.amount) + Number(bill.penalty || 0);
-    rentPaymentForm.elements.amountPaid.value = Number(bill.submittedAmount ?? amount).toFixed(2);
-    document.getElementById('rentPaymentTotal').textContent = `₱${amount.toFixed(2)} total due · ${bill.month || bill.dueDate}`;
+    rentPaymentForm.elements.amountPaid.value = Number(bill.remainingAmount ?? amount).toFixed(2);
+    document.getElementById('rentPaymentTotal').textContent = `₱${Number(bill.remainingAmount ?? amount).toFixed(2)} remaining of ₱${amount.toFixed(2)} · ${bill.month || bill.dueDate}`;
     updateRentPaymentMethod();
     document.getElementById('rentPaymentDialog').showModal();
   }
@@ -1821,7 +1822,7 @@
           ${app.reservationFee && ['pending_owner', 'accepted_by_owner', 'confirmed'].includes(app.status) ? `
             <p class="text-slate-700">Reservation fee (10%) · ₱${Number(app.reservationFee).toFixed(2)} · ${escapeMessage(app.reservationMethod === 'Cash' ? 'Cash on Hand' : app.reservationMethod)}${app.reservationReference ? ' · Reference ' + escapeMessage(app.reservationReference) : ''}</p>
             ${app.reservationSubmittedAmount != null ? `<p class="text-slate-700">Reported paid · ₱${Number(app.reservationSubmittedAmount).toFixed(2)}</p>` : ''}
-            ${app.reservationApprovedAt ? `<p class="font-semibold text-emerald-800">Confirmed paid · ₱${Number(app.reservationAmountPaid ?? app.reservationFee).toFixed(2)}</p>` : ''}` : ''}
+            ${app.reservationApprovedAt ? `<p class="font-semibold text-emerald-800">Confirmed reservation payment · ₱${Number(app.reservationAmountPaid ?? app.reservationFee).toFixed(2)} · ${new Intl.DateTimeFormat('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }).format(new Date(app.reservationApprovedAt))}</p>` : ''}` : ''}
           ${app.status === 'accepted_by_owner' ? `<div class="space-y-1 rounded-xl bg-emerald-50 p-2 text-emerald-950">
             ${app.room?.roomNumber ? `<p class="font-semibold">Room ${escapeMessage(app.room.roomNumber)}${app.room.roomType ? ' · ' + escapeMessage(app.room.roomType) : ''}</p>` : ''}
             ${app.monthlyRent ? `<p>₱${Number(app.monthlyRent).toLocaleString('en-PH', {minimumFractionDigits: 2})} per month${app.moveInDate ? ' · Move-in ' + escapeMessage(app.moveInDate) : ''}</p>` : ''}

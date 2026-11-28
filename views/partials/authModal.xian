@@ -572,8 +572,8 @@
                 </select>
               </label>
               <label>
-                <span class="mb-1 block text-[13px] font-semibold text-slate-700">Valid ID picture <span class="text-slate-400 font-normal">(optional — can upload later)</span></span>
-                <input type="file" name="validIdPicture" accept="image/*" class="w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-2.5 text-sm file:mr-4 file:rounded-full file:border-0 file:bg-[var(--dormmap-primary)] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white">
+                <span class="mb-1 block text-[13px] font-semibold text-slate-700">Valid student or government-issued ID</span>
+                <input type="file" name="validIdPicture" required accept="image/jpeg,image/png,image/webp,application/pdf" class="w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-2.5 text-sm file:mr-4 file:rounded-full file:border-0 file:bg-[var(--dormmap-primary)] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white">
               </label>
 
             </div>

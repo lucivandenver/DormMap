@@ -18,7 +18,7 @@ test('tenant registration files are served only to the uploader or an authorized
     where.tenantId === 5 && where.ownerId === 8 ? { id: 10 } : null
   ));
 
-  const url = await storeReviewFile({ originalname: 'tenant ID.jpg', buffer: bytes }, 5, 'tenant-registration');
+  const url = await storeReviewFile({ originalname: 'tenant ID.jpg', mimetype: 'image/jpeg', buffer: bytes }, 5, 'tenant-registration');
   const [, , id, filename] = url.split('/');
   assert.match(url, /^\/documents\/[0-9a-f-]+\/tenant_ID\.jpg$/);
 

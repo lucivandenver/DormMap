@@ -14,3 +14,20 @@ export function rentBillTotal(bill) {
 export function confirmedRentAmount(bill) {
   return bill.amountPaid == null ? rentBillTotal(bill) : Number(bill.amountPaid);
 }
+
+export function rentBillPaid(bill) {
+  return bill.status === 'paid' ? confirmedRentAmount(bill) : Number(bill.amountPaid || 0);
+}
+
+export function rentBillRemaining(bill) {
+  return bill.status === 'paid' ? 0 : Math.max(0, Math.round((rentBillTotal(bill) - rentBillPaid(bill)) * 100) / 100);
+}
+
+export function rentInstallment(bill, receipt) {
+  const amountPaid = Math.round((rentBillPaid(bill) + receipt.amount) * 100) / 100;
+  return {
+    amountPaid,
+    status: amountPaid >= rentBillTotal(bill) ? 'paid' : 'pending',
+    installments: [...(bill.installments || []), receipt]
+  };
+}

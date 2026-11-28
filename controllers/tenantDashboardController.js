@@ -1,6 +1,6 @@
 import { sequelize } from '../models/db.js';
 import { ownerPaymentConfig } from '../services/ownerPaymentConfig.js';
-import { confirmedRentAmount } from '../services/paymentAmounts.js';
+import { rentBillPaid, rentBillRemaining, confirmedRentAmount } from '../services/paymentAmounts.js';
 import { manilaToday, submitRentPayment } from '../services/manualPaymentService.js';
 import { createTenantApplication, closeDuplicatePendingApplications, findApplicationProperty, registrationApplicationDetails } from '../services/tenantApplicationService.js';
 import { reservationFields, reservationRequested, reservationTransaction, storeReservationProof } from '../services/tenantReservationService.js';
@@ -153,7 +153,7 @@ export const overview = async (req, res, next) => {
     // Payment statistics calculation
     const pendingPayment = payments.find(p => p.status === 'pending');
     const monthlyRentAmount = tenantRec?.monthlyRent ? Number(tenantRec.monthlyRent) : (room?.rentalPrice ? Number(room.rentalPrice) : 0);
-    const outstandingBalance = tenantRec?.balance ? Number(tenantRec.balance) : payments.filter(p => p.status === 'pending').reduce((sum, p) => sum + Number(p.amount) + Number(p.penalty || 0), 0);
+    const outstandingBalance = tenantRec?.balance ? Number(tenantRec.balance) : payments.filter(p => p.status === 'pending').reduce((sum, p) => sum + rentBillRemaining(p), 0);
     const nextDueDate = pendingPayment ? pendingPayment.dueDate : (tenantRec?.contractEnd || 'N/A');
     const paymentStatus = pendingPayment ? (new Date(pendingPayment.dueDate) < today ? 'overdue' : 'pending') : 'up_to_date';
 
@@ -172,7 +172,7 @@ export const overview = async (req, res, next) => {
     const expenseBreakdown = [
       { category: 'Monthly Rent', amount: monthlyRentAmount },
       { category: 'Penalties & Fees', amount: payments.reduce((s, p) => s + Number(p.penalty || 0), 0) },
-      { category: 'Paid Total', amount: payments.filter(p => p.status === 'paid').reduce((s, p) => s + confirmedRentAmount(p), 0) }
+      { category: 'Paid Total', amount: payments.reduce((s, p) => s + rentBillPaid(p), 0) }
     ];
 
     // Fetch tenant applications
@@ -388,14 +388,14 @@ export const getPaymentHistory = async (req, res, next) => {
       order: [['dueDate', 'DESC']]
     });
 
-    const totalPaid = payments.filter(p => p.status === 'paid').reduce((s, p) => s + confirmedRentAmount(p), 0);
-    const totalBalance = payments.filter(p => p.status === 'pending').reduce((s, p) => s + Number(p.amount) + Number(p.penalty || 0), 0);
+    const totalPaid = payments.reduce((s, p) => s + rentBillPaid(p), 0);
+    const totalBalance = payments.filter(p => p.status === 'pending').reduce((s, p) => s + rentBillRemaining(p), 0);
 
     const owners = await User.findAll({ where: { id: { [Op.in]: [...new Set(stays.map(stay => stay.ownerId))] } }, attributes: ['id', 'boardingHouseName'] });
     const houseByStay = new Map(stays.map(stay => [stay.id, owners.find(owner => owner.id === stay.ownerId)?.boardingHouseName]));
     const owner = tenantRec ? await User.findByPk(tenantRec.ownerId, { attributes: ['paymentMethods', 'gcashQrCode', 'qrPhCode'] }) : null;
     res.json({
-      payments: payments.map(payment => ({ ...payment.toJSON(), boardingHouseName: houseByStay.get(payment.tenantId) || null, currentStay: payment.tenantId === tenantRec?.id })),
+      payments: payments.map(payment => ({ ...payment.toJSON(), remainingAmount: rentBillRemaining(payment), confirmedAmount: rentBillPaid(payment), boardingHouseName: houseByStay.get(payment.tenantId) || null, currentStay: payment.tenantId === tenantRec?.id })),
       paymentOptions: ownerPaymentConfig(owner),
       today: manilaToday(),
       totalPaid,

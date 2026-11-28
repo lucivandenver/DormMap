@@ -478,6 +478,13 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       listings = await (await request('/api/boarding-houses')).json();
       assert.ok(listings.some(item => item.ownerId === owner.id && item.registrationStatus === 'unregistered'));
       const browsed = await (await request('/tenant-dashboard/api/browse-boarding-houses', cookie)).json(); assert.ok(!browsed.boardingHouses.some(item => item.ownerId === owner.id));
+      assert.equal((await request(`/admin/api/owners/${owner.id}/map-status`, adminCookie, patch('hide'))).status, 200);
+      const publicPins = await (await request('/api/boarding-houses')).json();
+      assert.ok(!publicPins.some(item => item.ownerId === owner.id));
+      const adminPins = await (await request('/admin/api/map-data', adminCookie)).json();
+      assert.ok(!adminPins.data.owners.some(item => item.id === owner.id));
+      const barangayPins = await (await request('/barangay-dashboard/api/map-houses', officialCookie)).json();
+      assert.ok(!barangayPins.data.some(item => item.id === `bh-${house.id}` || item.id === `owner-${owner.id}`));
       assert.equal((await request(`/admin/api/owners/${owner.id}/map-status`, adminCookie, patch('registered'))).status, 200);
     });
     await t.test('concurrent inquiries create one application per tenant and owner', async () => {
@@ -944,6 +951,11 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const readLanding = async () => (await (await request('/api/landing-data')).json()).listings;
       assert.ok(!(await readLanding()).some(item => item.bhId === branch.id));
       assert.equal((await request(`/barangay-dashboard/api/branches/${branch.id}/review`, localCookie, post)).status, 200);
+      const municipalPins = await (await request('/admin/api/map-data', adminCookie)).json();
+      const branchPin = municipalPins.data.owners.find(record => record.id === owner.id).branches.find(record => record.id === branch.id);
+      assert.equal(branchPin.approvalStatus, 'approved');
+      assert.equal(Number(branchPin.latitude), 12.773);
+
       const adminAudit = await (await request('/admin/api/audit-logs?page=1', adminCookie)).json();
       assert.equal(adminAudit.data.length, 5);
       assert.ok(adminAudit.pagination.total > 5);
@@ -999,6 +1011,25 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal((await bill(house.id, { tenantId: branchTenant.id })).status, 422);
       assert.equal((await bill(branch.id, { tenantId: branchTenant.id })).status, 201);
       assert.equal((await bill(branch.id, { roomId: branchRoom.id })).status, 201);
+      const beforeRecipient = Number((await branchTenant.reload()).balance);
+      const beforeNewRecipient = Number((await otherTenant.reload()).balance);
+      const mistaken = await request('/owner-dashboard/api/payments', ownerCookie, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenantId: branchTenant.id, boardingHouseId: branch.id, amount: '100.01', dueDate: '2027-04-10' })
+      });
+      assert.equal(mistaken.status, 201, await mistaken.clone().text());
+      const invoice = (await mistaken.json()).data;
+      const invoiceUrl = `/owner-dashboard/api/payments/${invoice.id}`;
+      const updated = await request(invoiceUrl, ownerCookie, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tenantId: otherTenant.id, boardingHouseId: branch.id, amount: '199.99', dueDate: '2027-04-10', notes: 'Corrected recipient' })
+      });
+      assert.equal(updated.status, 200, await updated.clone().text());
+      assert.equal((await updated.json()).data.tenantId, otherTenant.id);
+      assert.equal(Number((await branchTenant.reload()).balance), beforeRecipient);
+      assert.equal(Number((await otherTenant.reload()).balance), Math.round((beforeNewRecipient + 199.99) * 100) / 100);
+      assert.equal((await request(invoiceUrl, ownerCookie, { method: 'DELETE' })).status, 200);
+      assert.equal(Number((await otherTenant.reload()).balance), beforeNewRecipient);
       const bills = await loadBranch('payments', branch.id);
       assert.ok(bills.every(item => item.boardingHouseId === branch.id && item.roomNumber === '401'));
       assert.deepEqual(bills.filter(item => item.month === '2027-03').map(item => item.amount).sort(), ['50.00', '50.01']);
@@ -1137,6 +1168,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       for (const [field, value] of Object.entries({ accountType: 'tenant', email, fullName: 'Password registration tenant',
         password: fixturePassword, confirmPassword: fixturePassword, acceptTerms: 'on', gender: 'male',
         selectedBoardingHouse: `bh-${branch.id}`, requestedRoomId: String(preferred.id) })) signup.set(field, value);
+      signup.set('validIdPicture', new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'id.pdf');
       const signedUp = await request('/register', null, { method: 'POST', body: signup });
       assert.equal(signedUp.status, 302, await signedUp.clone().text());
       assert.equal(signedUp.headers.get('location'), '/tenant-dashboard');
@@ -1215,6 +1247,9 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         fullName: 'Undecided email tenant', email, accountType: 'tenant',
         password: fixturePassword, confirmPassword: fixturePassword, gender: 'male', acceptTerms: 'on'
       })) signup.set(field, value);
+      const noId = await request('/register', null, { method: 'POST', body: signup });
+      assert.match(await noId.text(), /Upload a valid student or government-issued ID/);
+      signup.set('validIdPicture', new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'id.pdf');
       const signedUp = await request('/register', null, { method: 'POST', body: signup });
       assert.equal(signedUp.status, 302, await signedUp.clone().text());
       assert.equal(signedUp.headers.get('location'), '/tenant-dashboard');
@@ -1433,6 +1468,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         confirmPassword: fixturePassword, acceptTerms: 'on', selectedBoardingHouse: `bh-${property.id}`, requestedRoomId: String(bedspace.id),
         reserveRoom: 'on', reservationFee: '400', reservationPaidAmount: '375.25', reservationMethod: 'GCash', reservationReference: '0123456789012' })) signup.set(field, value);
       signup.set('reservationProof', new Blob([qr.buffer], { type: qr.mimetype }), 'payment.jpg');
+      signup.set('validIdPicture', new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'id.pdf');
       const signupResult = await request('/register', null, { method: 'POST', body: signup });
       assert.equal(signupResult.status, 302, await signupResult.clone().text());
       const applicant = await User.findOne({ where: { email } });
@@ -1509,17 +1545,33 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       });
       assert.equal((await confirm('9.001')).status, 422);
       assert.equal((await confirm('875.25')).status, 200);
-      assert.equal((await confirm('500')).status, 200);
+      assert.equal((await confirm('500')).status, 409);
       const history = await (await request('/tenant-dashboard/api/payments', applicantCookie)).json();
       const received = history.payments.find(item => item.id === bill.id);
       assert.equal(Number(received.amount), 1000);
       assert.equal(Number(received.amountPaid), 875.25);
       assert.equal(history.totalPaid, 875.25);
-      assert.equal(Number((await stay.reload()).balance), 0);
+      assert.equal(received.status, 'pending');
+      assert.equal(received.remainingAmount, 124.75);
+      assert.equal(Number((await stay.reload()).balance), 124.75);
       const incomes = await (await request('/owner-dashboard/api/reports?type=income', ownerCookie)).json();
       assert.deepEqual(incomes.data, [{ month: today.slice(0, 7), total: 1256 }]);
       const overview = await (await request('/owner-dashboard/api/overview', ownerCookie)).json();
       assert.equal(overview.cards.monthlyIncome, 1256);
+      const remainder = new FormData();
+      remainder.set('method', 'Cash');
+      remainder.set('paidDate', today);
+      remainder.set('amountPaid', '124.75');
+      assert.equal((await request(`/tenant-dashboard/api/payments/${bill.id}/submit`, applicantCookie,
+        { method: 'POST', body: remainder })).status, 200);
+      const remainderBill = await OwnerPayment.findByPk(bill.id);
+      const settlement = await request(`/owner-dashboard/api/payments/${bill.id}/pay`, ownerCookie, {
+        ...post({ confirmedDate: today, amountPaid: '124.75', submissionId: remainderBill.submissionId }), method: 'PATCH'
+      });
+      assert.equal(settlement.status, 200, await settlement.clone().text());
+      assert.equal((await settlement.json()).data.status, 'paid');
+      assert.equal(Number((await stay.reload()).balance), 0);
+
 
       const inquiryUser = await User.create({ fullName: 'Inquiry Reservation', email: `inq-reservation-${suffix}@example.test`, password, accountType: 'tenant' });
       ids.push(inquiryUser.id);

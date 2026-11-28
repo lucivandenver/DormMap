@@ -1,3 +1,7 @@
+import { boardingHouseCoordinates } from '../services/dormListingService.js';
+import { BONGABONG_BARANGAY_COORDS } from '../config/bongabongBarangays.js';
+import { TenantApplication } from '../models/tenantModels.js';
+import { groupIncome, incomeEntries } from '../services/incomeReport.js';
 import { approvedBarangayOfficials, requestTargetNames } from '../services/dataRequestTargets.js';
 import { activityPage } from '../services/logPagination.js';
 import { auditBarangays } from '../services/auditBarangays.js';
@@ -80,6 +84,11 @@ export const overview = async (req, res, next) => {
     const occupiedRooms = inventory.occupiedRooms;
 
     const reportMonth = periodStart(reportDay(today), 'month');
+    const reservationReceipts = await TenantApplication.findAll({
+      where: { reservationApprovedAt: { [Op.gte]: new Date(reportMonth + 'T00:00:00+08:00'), [Op.lte]: today } },
+      attributes: ['reservationApprovedAt', 'reservationAmountPaid', 'reservationFee'], raw: true
+    });
+    const reservationCollections = groupIncome(incomeEntries([], reservationReceipts)).get(reportMonth.slice(0, 7)) || 0;
     const start = new Date(reportMonth);
     start.setUTCMonth(start.getUTCMonth() - 5);
     const startDay = start.toISOString().slice(0, 10);
@@ -103,7 +112,8 @@ export const overview = async (req, res, next) => {
       cards: { 
         barangays, houses, activeHouses, pendingOwners, expiredPermits, expiringPermits, 
         owners, tenants, clients, institutions, availableRooms, occupiedRooms, occupancy: inventory.occupancy,
-        permits, activeRequests, pendingSubmissions, approvedSubmissions, pendingRenewals 
+        permits, activeRequests, pendingSubmissions, approvedSubmissions, pendingRenewals,
+        approvedReservationsThisMonth: reservationReceipts.length, reservationCollections
       },
       charts: { 
         monthly, 
@@ -930,7 +940,7 @@ export const listOwners = async (req, res, next) => {
       return {
         ...owner.get({ plain: true }),
         branches: branches.map(house => ({
-          number: numbers.get(house.id), barangay: house.barangay, status: house.approvalStatus
+          number: numbers.get(house.id), name: house.name, barangay: house.barangay, status: house.approvalStatus
         }))
       };
     });
@@ -961,6 +971,8 @@ export const reviewOwner = async (req, res, next) => {
       isSuspended: action === 'suspend', isArchived: action === 'archive',
     });
     await audit(req, `owner_${action}`, 'User', owner.id, { note: req.body.note || null });
+    broadcastEvent('landing_updated', {});
+    pushPublicUpdate({});
     res.json({ message: `Owner application ${statusMap[action]}.`, data: owner });
   } catch (error) { next(error); }
 };
@@ -1008,48 +1020,9 @@ export const createAnnouncement = async (req, res, next) => { try { const record
 // MUNICIPAL GIS MAP CONTROLLER
 // ==========================================
 
-const BONGABONG_BARANGAY_COORDS = {
-  'Aplaya': { lat: 12.7535, lng: 121.5030 },
-  'Bagong Bayan I': { lat: 12.7590, lng: 121.4900 },
-  'Bagong Bayan II': { lat: 12.7630, lng: 121.4880 },
-  'Poblacion': { lat: 12.7560, lng: 121.4920 },
-  'Anilao': { lat: 12.7380, lng: 121.5020 },
-  'Batangan': { lat: 12.7480, lng: 121.4420 },
-  'Bukal': { lat: 12.7310, lng: 121.4110 },
-  'Camantigue': { lat: 12.7650, lng: 121.4650 },
-  'Carmundo': { lat: 12.7820, lng: 121.4190 },
-  'Cawayan': { lat: 12.7210, lng: 121.4950 },
-  'Dayhagan': { lat: 12.7750, lng: 121.5120 },
-  'Formon': { lat: 12.7700, lng: 121.4390 },
-  'Hagan': { lat: 12.7930, lng: 121.4080 },
-  'Hagupit': { lat: 12.7440, lng: 121.4680 },
-  'Ipil': { lat: 12.7660, lng: 121.4790 },
-  'Kaligtasan': { lat: 12.7490, lng: 121.4820 },
-  'Labasan': { lat: 12.7600, lng: 121.5050 },
-  'Labonan': { lat: 12.7680, lng: 121.4980 },
-  'Libertad': { lat: 12.7880, lng: 121.4620 },
-  'Lisap': { lat: 12.8020, lng: 121.4280 },
-  'Luna': { lat: 12.7710, lng: 121.4890 },
-  'Malitbog': { lat: 12.7850, lng: 121.4510 },
-  'Mapang': { lat: 12.7350, lng: 121.4490 },
-  'Masaguisi': { lat: 12.6950, lng: 121.5120 },
-  'Mina de Oro': { lat: 12.6780, lng: 121.5210 },
-  'Morente': { lat: 12.7980, lng: 121.4420 },
-  'Ogbot': { lat: 12.7410, lng: 121.4290 },
-  'Orconuma': { lat: 12.7010, lng: 121.4720 },
-  'Pulosahi': { lat: 12.7290, lng: 121.4620 },
-  'Sagana': { lat: 12.7350, lng: 121.4740 },
-  'San Isidro': { lat: 12.7150, lng: 121.4680 },
-  'San Jose': { lat: 12.7520, lng: 121.4750 },
-  'San Juan': { lat: 12.7620, lng: 121.4600 },
-  'Sta. Cruz': { lat: 12.7580, lng: 121.4700 },
-  'Sigange': { lat: 12.7420, lng: 121.4150 },
-  'Tawas': { lat: 12.7480, lng: 121.4580 }
-};
-
 const resolveCoordinates = (user, salt = 0) => {
-  let lat = Number(String(user.boardingHouseLatitude ?? '').trim());
-  let lng = Number(String(user.boardingHouseLongitude ?? '').trim());
+  let lat = Number.parseFloat(user.boardingHouseLatitude);
+  let lng = Number.parseFloat(user.boardingHouseLongitude);
 
   if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && user.mapPin) {
     const match = String(user.mapPin).match(/(?:Lat|Coordinates:)\s*([0-9.-]+)[,\s]+(?:Lon\s*)?([0-9.-]+)/i);
@@ -1086,13 +1059,15 @@ export const adminMapData = async (req, res, next) => {
         where: {
           accountType: 'boarding_house_owner',
           isArchived: false,
+          isSuspended: false,
+          [Op.or]: [{ publicMapUnregistered: false }, { publicMapPublished: true }],
         },
         attributes: [
           'id', 'fullName', 'email', 'contactNumber', 'barangay',
           'boardingHouseName', 'boardingHouseAddress', 'boardingHousePicture',
           'profilePicture', 'roomsAvailable', 'occupiedRooms', 'mapPin',
           'boardingHouseLatitude', 'boardingHouseLongitude', 'applicationStatus',
-          'isSuspended', 'publicMapUnregistered', 'paymentMethods', 'gender', 'budgetRange', 'createdAt'
+          'isSuspended', 'publicMapUnregistered', 'publicMapPublished', 'paymentMethods', 'gender', 'budgetRange', 'createdAt'
         ],
         order: [['boardingHouseName', 'ASC']]
       }),
@@ -1117,13 +1092,14 @@ export const adminMapData = async (req, res, next) => {
     if (rawOwners.length) {
       const branches = await BoardingHouse.findAll({
         where: { ownerId: { [Op.in]: rawOwners.map(owner => owner.id) }, isPrimary: false },
-        attributes: ['ownerId', 'name', 'address', 'barangay'],
+        attributes: ['id', 'ownerId', 'name', 'address', 'barangay', 'latitude', 'longitude', 'mapPin', 'approvalStatus'],
         raw: true,
         order: [['id', 'ASC']]
       });
       for (const { ownerId, ...branch } of branches) {
+        const coordinates = boardingHouseCoordinates(branch);
         if (!branchesByOwner.has(ownerId)) branchesByOwner.set(ownerId, []);
-        branchesByOwner.get(ownerId).push(branch);
+        branchesByOwner.get(ownerId).push({ ...branch, ...coordinates });
       }
     }
 
@@ -1132,7 +1108,7 @@ export const adminMapData = async (req, res, next) => {
       const coords = resolveCoordinates(plain, 1);
       return {
         ...plain,
-        branches: branchesByOwner.get(plain.id) || [],
+        branches: (branchesByOwner.get(plain.id) || []).filter(branch => !plain.publicMapUnregistered || branch.barangay === plain.barangay),
         lat: coords.lat,
         lng: coords.lng,
         type: 'owner'
@@ -1285,6 +1261,8 @@ export const updatePublicMapStatus = async (req, res, next) => {
     if (!owner) return res.status(404).json({ error: 'Establishment not found in your jurisdiction.' });
     const data = await setPublicMapStatus(owner, req.body.action);
     await audit(req, 'public_map_status', 'User', owner.id, { action: req.body.action, ...data });
+    broadcastEvent('landing_updated', {});
+    pushPublicUpdate({});
     res.json({ data, message: 'Public map status updated.' });
   } catch (error) { next(error); }
 };

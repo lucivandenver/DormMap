@@ -58,7 +58,7 @@ export const handleDormigoPortalChat = async (req, res, next) => {
       return res.status(403).json({ success: false, error: 'An approved owner account with a complete property profile is required.' });
     }
 
-    const data = await processDormigoPortalChat(message, policy, { userId, barangay });
+    const data = await processDormigoPortalChat(message, policy, { userId, ...(policy.scope === 'barangay' ? { barangay } : {}) });
     return res.json({ success: true, data });
   } catch (error) { next(error); }
 };

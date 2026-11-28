@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { filterDormListings } from '../services/dormListingService.js';
+import { boardingHouseCoordinates, filterDormListings } from '../services/dormListingService.js';
 
 const listings = [
   { id: 'bh-1', name: 'Alpha', ownerName: 'Ana', address: 'Near campus', barangay: 'Poblacion', rentalPriceMin: 2500, roomsAvailable: 2, isSaved: true },
@@ -24,4 +24,9 @@ test('invalid budgets produce a client error', () => {
   for (const maxBudget of ['free', '-1', 'Infinity']) {
     assert.throws(() => filterDormListings(listings, { maxBudget }), error => error.status === 400);
   }
+});
+
+test('legacy branches can use their saved pin when numeric coordinates are missing', () => {
+  assert.deepEqual(boardingHouseCoordinates({ mapPin: 'Lat 12.773000, Lon 121.475000' }), { latitude: 12.773, longitude: 121.475 });
+  assert.deepEqual(boardingHouseCoordinates({ mapPin: 'Lat 182.35, Lon 121.4' }), { latitude: null, longitude: null });
 });
