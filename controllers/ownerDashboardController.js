@@ -1,3 +1,5 @@
+import { paidCorrectionTarget } from '../services/paidPaymentCorrection.js';
+import { PaymentAuditLog } from '../models/paymentModels.js';
 import { approvedReservations } from '../services/ownerIncomeRecords.js';
 import { ownerRoomCounts } from '../services/inventorySummaryService.js';
 import { activityPage } from '../services/logPagination.js';
@@ -466,13 +468,13 @@ export const updateWalkInPassword = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-async function listOwnerPayments(ownerId, branchId, filters = {}) {
+async function listOwnerPayments(ownerId, branchId, filters = {}, transaction) {
   const where = { ownerId, ...filters };
   const [payments, tenants, rooms, houses] = await Promise.all([
-    OwnerPayment.findAll({ where, order: [['dueDate', 'DESC']] }),
-    OwnerTenant.findAll({ where: { ownerId }, attributes: ['id', 'fullName', 'roomId'] }),
-    OwnerRoom.findAll({ where: { ownerId }, attributes: ['id', 'roomNumber', 'boardingHouseId'] }),
-    BoardingHouse.findAll({ where: { ownerId }, attributes: ['id', 'name', 'isPrimary'] })
+    OwnerPayment.findAll({ where, order: [['dueDate', 'DESC']], transaction, ...(transaction ? { lock: transaction.LOCK.UPDATE } : {}) }),
+    OwnerTenant.findAll({ where: { ownerId }, attributes: ['id', 'fullName', 'roomId'], transaction }),
+    OwnerRoom.findAll({ where: { ownerId }, attributes: ['id', 'roomNumber', 'boardingHouseId'], transaction }),
+    BoardingHouse.findAll({ where: { ownerId }, attributes: ['id', 'name', 'isPrimary'], transaction })
   ]);
   const tenantsById = new Map(tenants.map(tenant => [tenant.id, tenant]));
   const roomsById = new Map(rooms.map(room => [room.id, room]));
@@ -497,8 +499,9 @@ export const getPayments = async (req, res, next) => {
     if (req.query.status) filters.status = req.query.status;
     if (req.query.tenantId) filters.tenantId = req.query.tenantId;
     const data = await listOwnerPayments(oid(req), selectedBranch(req.query.boardingHouseId), filters);
+    const correction = await paidCorrectionTarget(oid(req), listOwnerPayments);
     res.json({ data: data.map(payment => ({
-      ...payment, tenantName: payment.tenantName || `Tenant #${payment.tenantId}`
+      ...payment, ...(payment.id === correction?.bill.id ? { canRemoveIncorrectPayment: true } : {}), tenantName: payment.tenantName || `Tenant #${payment.tenantId}`
     })), today: manilaToday() });
   } catch (err) { next(err); }
 };
@@ -677,6 +680,33 @@ export const returnPaymentSubmission = async (req, res, next) => {
       return bill;
     });
     res.json({ data, message: 'Payment declined. The tenant has been notified with your notes.' });
+  } catch (error) { next(error); }
+};
+
+export const removeIncorrectPaidPayment = async (req, res, next) => {
+  try {
+    const ownerId = oid(req);
+    const id = batchId(req.params.id);
+    if (!id) fail('Payment record not found.', 404);
+    await sequelize.transaction(async transaction => {
+      await ownerLock(ownerId, transaction);
+      const target = await paidCorrectionTarget(ownerId, listOwnerPayments, transaction);
+      if (target?.bill.id !== id) fail('This payment is not eligible for the one-time correction.', 404);
+      const { bill, config } = target;
+      await PaymentAuditLog.create({
+        userId: ownerId,
+        action: config.auditAction,
+        ipAddress: req.ip,
+        metadata: {
+          reason: 'Paid rent recorded under the wrong boarding house',
+          ownerPaymentId: bill.id, ownerTenantId: bill.tenantId, boardingHouseId: bill.boardingHouseId,
+          amount: bill.confirmedAmount, method: bill.method, paidDate: bill.paidDate, dueDate: bill.dueDate
+        }
+      }, { transaction });
+      const removed = await OwnerPayment.destroy({ where: { id, ownerId, status: 'paid' }, transaction });
+      if (removed !== 1) fail('The payment record changed. Refresh the payment log and try again.', 409);
+    });
+    res.json({ message: 'Incorrect payment removed.' });
   } catch (error) { next(error); }
 };
 

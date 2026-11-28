@@ -131,6 +131,17 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal(row.reviewLegacyColumn, 'preserve me');
       assert.ok((await qi.describeTable('Users')).profilePicture);
     });
+    const previousCorrection = process.env.DORMMAP_PAID_PAYMENT_CORRECTION;
+    const correction = {
+      ownerName: owner.fullName, tenantName: 'Correction fixture', boardingHouseName: house.name,
+      roomNumber: room.roomNumber, reference: 'CORRECTION-TEST', amountCents: 100000,
+      dueDate: '2026-01-20', paidDate: '2026-01-21'
+    };
+    process.env.DORMMAP_PAID_PAYMENT_CORRECTION = JSON.stringify(correction);
+    t.after(() => {
+      if (previousCorrection === undefined) delete process.env.DORMMAP_PAID_PAYMENT_CORRECTION;
+      else process.env.DORMMAP_PAID_PAYMENT_CORRECTION = previousCorrection;
+    });
     await start();
     const cookie = await login(tenant.email);
     await t.test('health, login and template render work', async () => {
@@ -619,6 +630,58 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal((await request(`/owner-dashboard/api/payments/${cashBill.id}/pay`, ownerCookie,
         json('PATCH', { method: 'Cash', confirmedDate: history.today, submissionId: resubmission.submissionId }))).status, 200);
       assert.equal((await request('/api/payments/qrph/create', tenantCookie, json('POST', {}))).status, 410);
+    });
+    await t.test('one-time paid correction removes only a matching manual payment and leaves an audit entry', async () => {
+      const ownerCookie = await login(owner.email);
+      const { PaymentAuditLog } = await import('../../models/paymentModels.js');
+      const { paidPaymentCorrectionConfig } = await import('../../services/paidPaymentCorrection.js');
+      const rental = await OwnerTenant.create({ ownerId: owner.id, roomId: room.id, fullName: correction.tenantName, balance: 175 });
+      const fields = {
+        ownerId: owner.id, tenantId: rental.id, roomId: room.id, boardingHouseId: house.id,
+        amount: 1000, amountPaid: 1000, status: 'paid', method: 'GCash',
+        dueDate: correction.dueDate, paidDate: correction.paidDate
+      };
+      const unrelated = await OwnerPayment.create({ ...fields, reference: 'KEEP-THIS' });
+      const bill = await OwnerPayment.create({ ...fields, reference: correction.reference });
+      const list = async () => (await (await request('/owner-dashboard/api/payments', ownerCookie)).json()).data;
+      const remove = (id, session) => request(`/owner-dashboard/api/payments/${id}/one-time-correction`, session, { method: 'DELETE' });
+      try {
+        assert.deepEqual((await list()).filter(payment => payment.canRemoveIncorrectPayment).map(payment => payment.id), [bill.id]);
+        assert.equal((await remove(bill.id, cookie)).status, 403);
+        assert.equal((await remove(unrelated.id, ownerCookie)).status, 404);
+
+        const duplicate = await OwnerPayment.create({ ...fields, reference: correction.reference });
+        assert.ok(!(await list()).some(payment => payment.canRemoveIncorrectPayment));
+        assert.equal((await remove(bill.id, ownerCookie)).status, 404);
+        await duplicate.destroy();
+
+        const linked = await Payment.create({
+          tenantId: tenant.id, ownerId: owner.id, tenantPaymentId: bill.id, ownerTenantId: rental.id,
+          billingMonth: '2026-01', billingYear: 2026, internalReference: `LINKED-CORRECTION-${suffix}`,
+          amount: 1000, baseAmount: 1000, status: 'SUCCEEDED'
+        });
+        try {
+          assert.ok(!(await list()).some(payment => payment.canRemoveIncorrectPayment));
+          assert.equal((await remove(bill.id, ownerCookie)).status, 404);
+        } finally {
+          await linked.destroy();
+        }
+
+        const result = await remove(bill.id, ownerCookie);
+        assert.equal(result.status, 200, await result.clone().text());
+        assert.equal(await OwnerPayment.findByPk(bill.id), null);
+        assert.ok(await OwnerPayment.findByPk(unrelated.id));
+        assert.equal(Number((await rental.reload()).balance), 175);
+
+        const recreated = await OwnerPayment.create({ ...fields, reference: correction.reference });
+        assert.ok(!(await list()).some(payment => payment.canRemoveIncorrectPayment));
+        assert.equal((await remove(recreated.id, ownerCookie)).status, 404);
+        assert.equal(await PaymentAuditLog.count({ where: { userId: owner.id, action: paidPaymentCorrectionConfig().auditAction } }), 1);
+      } finally {
+        await OwnerPayment.destroy({ where: { tenantId: rental.id } });
+        await PaymentAuditLog.destroy({ where: { userId: owner.id, action: paidPaymentCorrectionConfig().auditAction } });
+        await rental.destroy();
+      }
     });
     await t.test('tenant advance rent covers a future month once and uses owner payment review', async () => {
       const ownerCookie = await login(owner.email);

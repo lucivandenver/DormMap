@@ -91,6 +91,7 @@ router.get('/api/payments', controller.getPayments);
 router.post('/api/payments', controller.createPayment);
 router.patch('/api/payments/:id', controller.updatePayment);
 router.patch('/api/payments/:id/pay', controller.markPaid);
+router.delete('/api/payments/:id/one-time-correction', controller.removeIncorrectPaidPayment);
 router.delete('/api/payments/:id/submission', controller.returnPaymentSubmission);
 router.delete('/api/payments/:id', controller.deletePayment);
 
