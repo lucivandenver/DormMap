@@ -1289,10 +1289,6 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal(invalidGender.status, 422);
       assert.match((await invalidGender.json()).error, /choose male or female/i);
       body.set('gender', 'female');
-      const missingId = await submit();
-      assert.equal(missingId.status, 422);
-      assert.match((await missingId.json()).error, /upload your student/i);
-      body.set('validIdPicture', new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'id.pdf');
       for (const room of [occupied, otherBranchRoom]) {
         body.set('requestedRoomId', room.id);
         const invalidRoom = await submit();
@@ -1388,9 +1384,6 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         fullName: 'Undecided email tenant', email, accountType: 'tenant',
         password: fixturePassword, confirmPassword: fixturePassword, gender: 'male', acceptTerms: 'on'
       })) signup.set(field, value);
-      const noId = await request('/register', null, { method: 'POST', body: signup });
-      assert.match(await noId.text(), /Upload a valid student or government-issued ID/);
-      signup.set('validIdPicture', new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'id.pdf');
       const signedUp = await request('/register', null, { method: 'POST', body: signup });
       assert.equal(signedUp.status, 302, await signedUp.clone().text());
       assert.equal(signedUp.headers.get('location'), '/tenant-dashboard');

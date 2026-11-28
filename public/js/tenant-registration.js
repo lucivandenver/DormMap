@@ -76,7 +76,9 @@
       if (photo) selectedPhoto.src = photo;
       updatePreference(changed ? preference : room.value, restore);
       for (const button of results.querySelectorAll('[data-house-id]')) {
-        button.setAttribute('aria-pressed', String(house?.id === button.dataset.houseId));
+        const active = house?.id === button.dataset.houseId;
+        button.setAttribute('aria-pressed', String(active));
+        button.textContent = active ? 'Selected boarding house' : 'Select boarding house';
       }
       if (house) {
         showStatus('');
@@ -163,7 +165,7 @@
       choose.type = 'button';
       choose.className = 'registration-select-house';
       choose.dataset.houseId = house.id;
-      choose.textContent = 'Select boarding house';
+      choose.textContent = house.id === selected?.id ? 'Selected boarding house' : 'Select boarding house';
       choose.setAttribute('aria-label', `Select ${listingLabel(house)}`);
       choose.setAttribute('aria-pressed', String(house.id === selected?.id));
       choose.addEventListener('click', () => selectHouse(house, { focusMap: !fromMap, fromMap }));
@@ -234,6 +236,7 @@
       results.hidden = !query || !list.length;
       showStatus(list.length ? '' : 'No approved boarding houses match your search.');
       drawMarkers(list);
+      return list;
     }
 
     function openMap() {
@@ -295,10 +298,13 @@
 
     search.addEventListener('input', () => { if (!retry.hidden) return; showResults(); });
     search.addEventListener('keydown', event => {
-      if (event.key !== 'Enter') return;
+      if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault();
       if (!retry.hidden) loadHouses();
-      else showResults();
+      else {
+        const matches = showResults();
+        if (search.value.trim() && matches?.length === 1) selectHouse(matches[0], { focusMap: true });
+      }
     });
     picker.querySelector('[data-search-houses]').addEventListener('click', () => {
       if (!retry.hidden) loadHouses();

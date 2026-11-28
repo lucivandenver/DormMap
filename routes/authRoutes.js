@@ -434,7 +434,6 @@ router.post("/complete-tenant-profile", cleanRegistration, registerUpload, async
   if (acceptTerms !== 'on') return reject('Accept the Terms of Service and Privacy Policy to continue.');
   const idFile = req.files?.validIdPicture?.[0];
   const picture = req.files?.profilePicture?.[0];
-  if (!idFile) return reject('Upload your student or government-issued ID.');
   if (picture && !picture.mimetype.startsWith('image/')) return reject('Upload a JPG, PNG, or WebP profile picture.');
 
   try {
@@ -447,7 +446,8 @@ router.post("/complete-tenant-profile", cleanRegistration, registerUpload, async
       const inquiry = await createRegistrationInquiry(user, details, transaction, req.body, req.files?.reservationProof?.[0]);
       await user.update({
         selectedBoardingHouse: details?.boardingHouseName || null, contactNumber, gender,
-        preferredLocation: details?.requestedRoomType || null, validIdPicture,
+        preferredLocation: details?.requestedRoomType || null,
+        ...(validIdPicture ? { validIdPicture } : {}),
         applicationStatus: details ? 'pending_owner' : 'approved',
         ...(picture ? { profilePicture: `/uploads/${picture.filename}` } : {})
       }, { transaction });
