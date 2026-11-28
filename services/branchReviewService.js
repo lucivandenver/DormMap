@@ -1,6 +1,5 @@
 import { sequelize } from '../models/db.js';
 import { User } from '../models/userModel.js';
-import { approvedOwnerWhere } from './dormListingService.js';
 import { ownerLock } from './occupancyService.js';
 import { BoardingHouse, OwnerRoom, OwnerNotification } from '../models/ownerModels.js';
 const applicationStatuses = new Set(['pending', 'revision_requested']);
@@ -41,27 +40,6 @@ export async function listBarangayBranches(barangay) {
     }
   }
   return { data: applications, groups: [...groups.values()].filter(group => group.branches.length) };
-}
-
-export async function listApprovedBranchPins(barangay) {
-  const branches = await BoardingHouse.findAll({
-    where: { ...branchJurisdiction(barangay), approvalStatus: 'approved' },
-    attributes: ['id', 'ownerId', 'name', 'address', 'latitude', 'longitude'],
-  });
-  const owners = await User.findAll({
-    where: { ...approvedOwnerWhere, id: branches.map(branch => branch.ownerId) },
-    attributes: ['id', 'fullName', 'profilePicture', 'contactNumber', 'applicationStatus'],
-  });
-  const byId = new Map(owners.map(owner => [owner.id, owner]));
-  return branches.flatMap(branch => {
-    const owner = byId.get(branch.ownerId);
-    if (!owner || branch.latitude == null || branch.longitude == null) return [];
-    return [{
-      id: `bh-${branch.id}`, fullName: owner.fullName, profilePicture: owner.profilePicture, contactNumber: owner.contactNumber,
-      applicationStatus: owner.applicationStatus, boardingHouseName: branch.name,
-      boardingHouseAddress: branch.address, boardingHouseLatitude: branch.latitude, boardingHouseLongitude: branch.longitude
-    }];
-  });
 }
 
 export async function reviewBranch(id, action, note, barangay) {

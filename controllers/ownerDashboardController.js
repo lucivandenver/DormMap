@@ -3,7 +3,7 @@ import { ownerRoomCounts } from '../services/inventorySummaryService.js';
 import { activityPage } from '../services/logPagination.js';
 import { groupIncome, incomeAnalytics, incomeEntries } from '../services/incomeReport.js';
 import { isReportDay } from '../services/reportCalendar.js';
-import { positivePaymentAmount, rentBillTotal } from '../services/paymentAmounts.js';
+import { positivePaymentAmount, rentBillTotal, rentBillRemaining, rentBillPaid, rentInstallment } from '../services/paymentAmounts.js';
 import { PAYMENT_QR_FIELDS, ownerPaymentConfig, ownerPaymentQr, usesPaymentQr, validatePaymentMethods } from '../services/ownerPaymentConfig.js';
 import { assertCurrentSubmission, assertNoOnlineCheckout, assertReferenceAvailable, manilaToday, notifyPaymentReview, paymentNotes, paymentReference, prepareManualConfirmation, validatePaidDate } from '../services/manualPaymentService.js';
 import { createTenantApplication, closeDuplicatePendingApplications } from '../services/tenantApplicationService.js';
@@ -485,7 +485,7 @@ async function listOwnerPayments(ownerId, branchId, filters = {}) {
     return [{
       ...payment.toJSON(), boardingHouseId, roomNumber: room?.roomNumber || null,
       boardingHouseName: housesById.get(boardingHouseId)?.name || null,
-      totalAmount: rentBillTotal(payment),
+      totalAmount: rentBillTotal(payment), remainingAmount: rentBillRemaining(payment), confirmedAmount: rentBillPaid(payment),
       tenantName: tenant?.fullName || null
     }];
   });
@@ -502,6 +502,19 @@ export const getPayments = async (req, res, next) => {
     })), today: manilaToday() });
   } catch (err) { next(err); }
 };
+
+function invoiceFields(fields) {
+  const amount = Number(fields.amount), penalty = Number(fields.penalty || 0);
+  if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(penalty) || penalty < 0) fail('Enter a valid positive amount and non-negative penalty.');
+  const dueDate = fields.dueDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate || '') || (!Number.isFinite(Date.parse(dueDate)) || new Date(dueDate).toISOString().slice(0,10) !== dueDate)) fail('A valid due date is required.');
+  const month = fields.month || dueDate.slice(0,7);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) fail('Invalid billing month.');
+  positivePaymentAmount(amount);
+  if (penalty) positivePaymentAmount(penalty);
+  if (amount + penalty > 99999999.99) fail('The invoice total exceeds the supported amount.');
+  return { amount, penalty, dueDate, month, notes: String(fields.notes || '').slice(0, 2000) };
+}
 
 export const createPayment = async (req, res, next) => {
   try {
@@ -521,12 +534,7 @@ export const createPayment = async (req, res, next) => {
       if (branchId && (branchId !== billingBranch || (roomId && !room))) {
         fail('Select a tenant or room from this boarding house.', 422);
       }
-      const amount = Number(req.body.amount), penalty = Number(req.body.penalty || 0);
-      if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(penalty) || penalty < 0) fail('Enter a valid positive amount and non-negative penalty.');
-      const dueDate = req.body.dueDate;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate || '') || (!Number.isFinite(Date.parse(dueDate)) || new Date(dueDate).toISOString().slice(0,10) !== dueDate)) fail('A valid due date is required.');
-      const month = req.body.month || dueDate.slice(0,7);
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) fail('Invalid billing month.');
+      const { amount, penalty, dueDate, month, notes } = invoiceFields(req.body);
       if (await OwnerPayment.findOne({ where: { ownerId, tenantId: { [Op.in]: tenants.map(tenant => tenant.id) }, month }, transaction })) {
         fail('A bill already exists for a selected tenant and month.', 409);
       }
@@ -541,7 +549,7 @@ export const createPayment = async (req, res, next) => {
       for (const [index, tenant] of tenants.entries()) {
         const rent = share(amountCents, index);
         const fee = share(penaltyCents, index);
-        const bill = await OwnerPayment.create({ ownerId, tenantId: tenant.id, roomId: tenant.roomId, boardingHouseId: billingBranch, amount: rent, penalty: fee, dueDate, month, status: 'pending', notes: String(req.body.notes || '').slice(0,2000) }, { transaction });
+        const bill = await OwnerPayment.create({ ownerId, tenantId: tenant.id, roomId: tenant.roomId, boardingHouseId: billingBranch, amount: rent, penalty: fee, dueDate, month, status: 'pending', notes }, { transaction });
         await tenant.update({ balance: Number(tenant.balance) + rent + fee }, { transaction });
         bills.push(bill);
       }
@@ -550,6 +558,62 @@ export const createPayment = async (req, res, next) => {
     res.status(201).json({ data, message: 'Rent bill created and tenant balance updated.' });
   } catch (error) { next(error); }
 };
+export const updatePayment = async (req, res, next) => {
+  try {
+    const fields = invoiceFields(req.body);
+    const data = await sequelize.transaction(async transaction => {
+      const ownerId = oid(req);
+      await ownerLock(ownerId, transaction);
+      const bill = await OwnerPayment.findOne({
+        where: { id: req.params.id, ownerId }, transaction, lock: transaction.LOCK.UPDATE
+      });
+      if (!bill) fail('Bill not found.', 404);
+      if (bill.status !== 'pending') fail('Only pending invoices can be edited.', 409);
+      await assertNoOnlineCheckout(bill, transaction);
+      const oldTenant = await OwnerTenant.findOne({ where: { id: bill.tenantId, ownerId }, transaction, lock: transaction.LOCK.UPDATE });
+      if (!oldTenant) fail('The linked tenancy is missing.');
+      const targetId = req.body.tenantId == null ? oldTenant.id : Number(req.body.tenantId);
+      if (!Number.isSafeInteger(targetId) || targetId < 1) fail('Select an active tenant.');
+      const changingRecipient = targetId !== oldTenant.id;
+      if (changingRecipient && (bill.submittedMethod || rentBillPaid(bill) > 0)) {
+        fail('An invoice with a submission or confirmed payment cannot be reassigned.', 409);
+      }
+      const tenant = changingRecipient ? await OwnerTenant.findOne({
+        where: { id: targetId, ownerId, status: 'active' }, transaction, lock: transaction.LOCK.UPDATE
+      }) : oldTenant;
+      if (!tenant) fail('Select an active tenant for this owner.');
+      if (await OwnerPayment.count({
+        where: { ownerId, tenantId: targetId, month: fields.month, id: { [Op.ne]: bill.id } }, transaction
+      })) fail('A bill already exists for this tenant and month.', 409);
+
+      const oldRemaining = rentBillRemaining(bill);
+      const paid = rentBillPaid(bill);
+      const total = rentBillTotal(fields);
+      if (total < paid) fail('The revised total cannot be less than the confirmed amount.', 422);
+      if (bill.submittedMethod && total === paid) fail('Resolve the submitted payment before settling this invoice.', 409);
+      const nextRemaining = Math.max(0, Math.round((total - paid) * 100) / 100);
+      const recipientFields = {};
+      if (changingRecipient) {
+        const room = tenant.roomId ? await OwnerRoom.findOne({ where: { id: tenant.roomId, ownerId }, transaction }) : null;
+        if (tenant.roomId && !room) fail('The new tenant’s room assignment is invalid.');
+        const primary = !room?.boardingHouseId && await BoardingHouse.findOne({ where: { ownerId, isPrimary: true }, transaction });
+        const branch = room?.boardingHouseId || primary?.id || null;
+        const selected = selectedBranch(req.body.boardingHouseId);
+        if (selected && selected !== branch) fail('Select a tenant from the selected boarding house.');
+        Object.assign(recipientFields, { tenantId: tenant.id, roomId: tenant.roomId, boardingHouseId: branch });
+        await oldTenant.update({ balance: Math.max(0, Math.round((Number(oldTenant.balance) - oldRemaining) * 100) / 100) }, { transaction });
+      }
+      await tenant.update({ balance: Math.max(0, Math.round((Number(tenant.balance) + nextRemaining - (changingRecipient ? 0 : oldRemaining)) * 100) / 100) }, { transaction });
+      await bill.update({
+        ...fields, ...recipientFields,
+        ...(nextRemaining === 0 ? { status: 'paid', paidDate: bill.installments?.at(-1)?.paidDate || manilaToday() } : {})
+      }, { transaction });
+      return bill;
+    });
+    res.json({ data, message: 'Invoice updated.' });
+  } catch (error) { next(error); }
+};
+
 export const markPaid = async (req, res, next) => {
   try {
     const reviewDate = validatePaidDate(req.body.confirmedDate ?? req.body.receivedDate ?? manilaToday());
@@ -561,6 +625,7 @@ export const markPaid = async (req, res, next) => {
       if (!bill) fail('Bill not found.', 404);
       assertCurrentSubmission(bill, req.body);
       if (bill.status === 'paid') return bill;
+      if (bill.reviewStatus === 'confirmed' && !bill.submittedMethod) fail('Wait for a new tenant payment submission.', 409);
       if (bill.reviewStatus === 'declined') fail('Wait for the tenant to submit updated payment details.', 409);
       await assertNoOnlineCheckout(bill, transaction);
       const tenant = await OwnerTenant.findOne({ where: { id: bill.tenantId, ownerId }, transaction, lock: transaction.LOCK.UPDATE });
@@ -570,16 +635,21 @@ export const markPaid = async (req, res, next) => {
       const reference = usesPaymentQr(method) ? paymentReference(req.body.reference ?? bill.submittedReference, method) : null;
       if (reference) await assertReferenceAvailable(bill, method, reference, transaction);
       const amountPaid = req.body.amountPaid === undefined
-        ? Number(bill.submittedAmount ?? rentBillTotal(bill)) : positivePaymentAmount(req.body.amountPaid);
+        ? Number(bill.submittedAmount ?? rentBillRemaining(bill)) : positivePaymentAmount(req.body.amountPaid);
+      const remaining = rentBillRemaining(bill);
+      if (amountPaid > remaining && bill.installments?.length) fail('Enter an amount no greater than the outstanding balance.');
+      const recorded = rentInstallment(bill, { amount: amountPaid, paidDate: reviewDate, method, reference, submissionId: bill.submissionId, proofUrl: bill.paymentProofUrl });
       await bill.update({
-        status: 'paid', paidDate: reviewDate, method, reference, amountPaid,
-        reviewStatus: 'confirmed', reviewDate, reviewNotes
+        ...recorded, paidDate: recorded.status === 'paid' ? reviewDate : null, method, reference,
+        reviewStatus: 'confirmed', reviewDate, reviewNotes,
+        ...(recorded.status === 'pending' ? { submittedMethod: null, submittedReference: null, submittedAmount: null,
+          submittedPaidDate: null, submissionId: null, submissionNotes: null, paymentProofUrl: null } : {})
       }, { transaction });
-      await tenant.update({ balance: Math.max(0, Math.round((Number(tenant.balance) - rentBillTotal(bill)) * 100) / 100) }, { transaction });
+      await tenant.update({ balance: Math.max(0, Math.round((Number(tenant.balance) - Math.min(remaining, amountPaid)) * 100) / 100) }, { transaction });
       await notifyPaymentReview(bill, tenant, 'confirmed', transaction);
       return bill;
     });
-    res.json({ data, message: 'Payment confirmed. The tenant has been notified.' });
+    res.json({ data, message: data.status === 'paid' ? 'Invoice fully paid.' : 'Partial payment confirmed. The remaining balance is still pending.' });
   } catch (error) { next(error); }
 };
 
@@ -614,7 +684,7 @@ export const deletePayment = async (req, res, next) => {
       const bill = await OwnerPayment.findOne({ where: { id: req.params.id, ownerId: oid(req) }, transaction, lock: transaction.LOCK.UPDATE });
       if (!bill) fail('Bill not found.', 404);
       const { Payment } = await import('../models/paymentModels.js');
-      if (bill.status === 'paid' || bill.submittedMethod || await Payment.count({ where: { tenantPaymentId: bill.id }, transaction })) fail('Bills with payment history cannot be deleted.', 409);
+      if (bill.status === 'paid' || bill.submittedMethod || rentBillPaid(bill) > 0 || await Payment.count({ where: { tenantPaymentId: bill.id }, transaction })) fail('Bills with payment history cannot be deleted.', 409);
       const tenant = await OwnerTenant.findOne({ where: { id: bill.tenantId, ownerId: oid(req) }, transaction, lock: transaction.LOCK.UPDATE });
       if (tenant) await tenant.update({ balance: Math.max(0, Number(tenant.balance)-Number(bill.amount)-Number(bill.penalty)) }, { transaction });
       await bill.destroy({ transaction });
@@ -1067,7 +1137,7 @@ export const getReports = async (req, res, next) => {
       const to = reportDate(req.query.to);
       if (from && to && from > to) fail('The start date must be on or before the end date.', 422);
       const [payments, reservations] = await Promise.all([
-        listOwnerPayments(ownerId, branchId, { status: 'paid' }), approvedReservations(ownerId),
+        listOwnerPayments(ownerId, branchId), approvedReservations(ownerId),
       ]);
       let branchReservations = reservations;
       if (branch) {

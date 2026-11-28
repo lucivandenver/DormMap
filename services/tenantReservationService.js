@@ -1,3 +1,4 @@
+import { hasRecordedRentReference } from './rentPaymentRecords.js';
 import { Op, Transaction } from 'sequelize';
 import { positivePaymentAmount } from './paymentAmounts.js';
 import { storeReviewFile } from './reviewFileService.js';
@@ -77,7 +78,7 @@ export async function reservationFields(user, details, body, transaction) {
       { method, reference }, { status: 'pending', submittedMethod: method, submittedReference: reference,
         [Op.or]: [{ reviewStatus: { [Op.ne]: 'declined' } }, { reviewStatus: null }] }
     ] }, attributes: ['id'], transaction });
-    if (bill) reject(`This ${method} reference is already attached to a rent payment.`, 409);
+    if (bill || await hasRecordedRentReference(quote.owner.id, method, reference, transaction)) reject(`This ${method} reference is already attached to a rent payment.`, 409);
   }
   const submittedAmount = body.reservationPaidAmount === undefined ? quote.fee : positivePaymentAmount(body.reservationPaidAmount);
   return { reservationRoomId: quote.room.id, reservationFee: quote.fee, reservationRent: quote.monthlyRent,

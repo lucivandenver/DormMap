@@ -1,6 +1,7 @@
+import { isRequestTargeted } from './dataRequestTargets.js';
 import { Op } from 'sequelize';
 import { User } from '../models/userModel.js';
-import { BusinessPermit, BploDataRequest, BploDataSubmission } from '../models/adminModels.js';
+import { BusinessPermit, BploDataRequest, BploDataSubmission, BploPermitRenewal } from '../models/adminModels.js';
 import { OwnerInquiry, OwnerPayment, OwnerRoom, OwnerTenant } from '../models/ownerModels.js';
 import { TenantApplication } from '../models/tenantModels.js';
 import { barangayInventoryOwners, inventorySummary, municipalInventory, ownerRoomCounts } from './inventorySummaryService.js';
@@ -29,7 +30,7 @@ function inventoryMetrics(load, tenants) {
 function ownerCollections(previousMonth) {
   return async ({ userId }) => {
     const [payments, reservations] = await Promise.all([
-      OwnerPayment.findAll({ where: { ownerId: userId, status: 'paid' }, raw: true }),
+      OwnerPayment.findAll({ where: { ownerId: userId }, raw: true }),
       approvedReservations(userId)
     ]);
     const today = reportDay();
@@ -53,14 +54,28 @@ const owner = {
 const barangay = {
   ...inventoryMetrics(barangayInventory, async scope => (await barangayInventory(scope)).tenants),
   houses: { label: 'Boarding houses and branches recorded in your barangay', read: async scope => (await barangayInventory(scope)).houses },
+  pendingRenewals: { label: 'Permit renewals awaiting barangay review or revision', read: ({ barangay }) => BploPermitRenewal.count({
+    where: { barangay, status: { [Op.in]: ['pending_barangay', 'revision_required'] } }
+  }) },
+  pendingDataRequests: { label: 'Active BPLO data requests awaiting a barangay submission', read: async ({ barangay }) => {
+    const [requests, submissions] = await Promise.all([
+      BploDataRequest.findAll({ where: { status: 'active' } }),
+      BploDataSubmission.findAll({ where: { barangay }, attributes: ['requestId'], raw: true })
+    ]);
+    const submitted = new Set(submissions.map(row => row.requestId));
+    return requests.filter(request => isRequestTargeted(request, barangay) && !submitted.has(request.id)).length;
+  } },
   pendingApplications: { label: 'Owner applications pending barangay review or revision', read: ({ barangay }) => User.count({
     where: { accountType: 'boarding_house_owner', barangay, isArchived: false, applicationStatus: { [Op.in]: ['pending', 'revision_requested'] } }
   }) }
 };
 
+const bploInventory = scope => scope?.barangay ? barangayInventory(scope) : municipalInventory();
+
 const bplo = {
-  ...inventoryMetrics(municipalInventory, async () => (await municipalInventory()).tenants),
-  houses: { label: 'Boarding houses and branches recorded in the municipality', read: async () => (await municipalInventory()).houses },
+  ...Object.fromEntries(Object.entries(inventoryMetrics(bploInventory, async scope => (await bploInventory(scope)).tenants))
+    .map(([key, metric]) => [key, { ...metric, byBarangay: true }])),
+  houses: { label: 'Recorded boarding houses and branches', byBarangay: true, read: async scope => (await bploInventory(scope)).houses },
   activeHouses: { label: 'Active boarding houses and branches', read: async () => (await municipalInventory()).activeHouses },
   owners: { label: 'Registered owner accounts with submitted property details', read: () => User.count({ where: submittedOwnerWhere }) },
   clients: { label: 'Tenant and owner accounts on record', read: () => User.count({
@@ -71,6 +86,9 @@ const bplo = {
   }) },
   expiredPermits: { label: 'Expired business permits', read: () => BusinessPermit.count({
     where: { expirationDate: { [Op.lt]: reportDay() } }
+  }) },
+  pendingRenewals: { label: 'Permit renewal requests pending review', read: () => BploPermitRenewal.count({
+    where: { status: { [Op.in]: ['pending_barangay', 'barangay_approved', 'forwarded_to_bplo'] } }
   }) },
   activeRequests: { label: 'Active BPLO data requests', read: () => BploDataRequest.count({ where: { status: 'active' } }) },
   pendingSubmissions: { label: 'Pending barangay submissions', read: () => BploDataSubmission.count({
@@ -84,7 +102,7 @@ export function dormigoMetrics(scope) {
   return metrics.get(scope);
 }
 
-export async function answerDormigoMetric(metric, scope) {
+export async function answerDormigoMetric(metric, scope, location) {
   const value = await metric.read(scope);
-  return `**${metric.label}**: ${(metric.format ?? integer).format(value)}.`;
+  return `**${metric.label}${location ? ` in Barangay ${location}` : ''}**: ${(metric.format ?? integer).format(value)}.`;
 }

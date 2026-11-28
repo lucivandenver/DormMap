@@ -1,5 +1,6 @@
+import { hasRecordedRentReference } from './rentPaymentRecords.js';
 import { randomUUID } from 'node:crypto';
-import { positivePaymentAmount, rentBillTotal } from './paymentAmounts.js';
+import { positivePaymentAmount, rentBillRemaining } from './paymentAmounts.js';
 import { User } from '../models/userModel.js';
 import { BarangayNotification } from '../models/adminModels.js';
 import { ownerPaymentConfig, usesPaymentQr } from './ownerPaymentConfig.js';
@@ -39,7 +40,9 @@ export async function assertReferenceAvailable(bill, method, reference, transact
     ] },
     attributes: ['id'], transaction
   });
-  if (conflict) fail(`This ${method} reference is already attached to another bill.`, 409);
+  if (conflict || await hasRecordedRentReference(bill.ownerId, method, reference, transaction)) {
+    fail(`This ${method} reference is already attached to a rent payment.`, 409);
+  }
 }
 
 export async function assertNoOnlineCheckout(bill, transaction) {
@@ -67,7 +70,7 @@ export async function submitRentPayment(user, id, fields, proof) {
     const method = fields.method;
     if (!ownerPaymentConfig(owner).methods.includes(method)) fail('Select a payment method accepted by your owner.');
     const date = validatePaidDate(fields.paidDate);
-    const submittedAmount = fields.amountPaid === undefined ? rentBillTotal(bill) : positivePaymentAmount(fields.amountPaid);
+    const submittedAmount = fields.amountPaid === undefined ? rentBillRemaining(bill) : positivePaymentAmount(fields.amountPaid);
     const qrPayment = usesPaymentQr(method);
     if (method === 'GCash' && (typeof fields.reference !== 'string' || !/^[0-9]{13}$/.test(fields.reference.trim()))) {
       fail('Enter the 13-digit GCash reference number.');
@@ -113,10 +116,11 @@ export async function notifyPaymentReview(bill, tenant, decision, transaction) {
   }
   if (!tenantId) return;
   const confirmed = decision === 'confirmed';
+  const partial = confirmed && bill.status === 'pending';
   await BarangayNotification.create({
     userId: tenantId,
-    title: confirmed ? 'Rent payment confirmed' : 'Rent payment declined',
-    body: `Your payment for ${bill.month || bill.dueDate} was ${decision} on ${bill.reviewDate}.${bill.reviewNotes ? ' Owner notes: ' + bill.reviewNotes : ''}${confirmed ? '' : ' Review the notes and submit your payment details again.'}`,
+    title: partial ? 'Partial rent payment confirmed' : confirmed ? 'Rent payment confirmed' : 'Rent payment declined',
+    body: `Your payment for ${bill.month || bill.dueDate} was ${decision} on ${bill.reviewDate}.${partial ? ` Remaining balance: ₱${rentBillRemaining(bill).toFixed(2)}.` : ''}${bill.reviewNotes ? ' Owner notes: ' + bill.reviewNotes : ''}${confirmed ? '' : ' Review the notes and submit your payment details again.'}`,
     type: confirmed ? 'payment_confirmed' : 'payment_declined', link: '#payments'
   }, { transaction });
 }
@@ -130,6 +134,7 @@ export async function prepareManualConfirmation(ownerId, id, fields) {
   if (bill.status === 'paid') return;
   if (fields.amountPaid !== undefined) positivePaymentAmount(fields.amountPaid);
   if (bill.reviewStatus === 'declined') fail('Wait for the tenant to submit updated payment details.', 409);
+  if (bill.reviewStatus === 'confirmed' && !bill.submittedMethod) fail('Wait for a new tenant payment submission.', 409);
   const checkouts = await Payment.findAll({
     where: { tenantPaymentId: bill.id, ownerId, status: { [Op.in]: ['PENDING', 'PROCESSING'] } }
   });

@@ -1,9 +1,10 @@
+import { publicDormListings } from '../services/landingService.js';
 import { isRequestTargeted } from '../services/dataRequestTargets.js';
 import { activityPage } from '../services/logPagination.js';
 import { storeReviewFile } from '../services/reviewFileService.js';
 import { tenantBranchAssignments } from '../services/propertyBranchesService.js';
 import { namedMessages } from '../services/messageIdentityService.js';
-import { listApprovedBranchPins, listBarangayBranches, reviewBranch } from '../services/branchReviewService.js';
+import { listBarangayBranches, reviewBranch } from '../services/branchReviewService.js';
 import { OwnerTenant, OwnerRoom, BoardingHouse, OwnerGallery } from '../models/ownerModels.js';
 import { reportDay, shiftReportDay } from '../services/reportCalendar.js';
 import { barangayInventoryOwners, inventorySummary } from '../services/inventorySummaryService.js';
@@ -774,21 +775,20 @@ export const expiringNotifications = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-export const mapHouses = async (req, res, next) => { 
-  try { 
-    const barangay = await barangayOf(req); 
-    const data = await User.findAll({ 
-      where: { 
-        ...ownersWhere(barangay), 
-        boardingHouseName: { [Op.ne]: null }, 
-        boardingHouseLatitude: { [Op.ne]: null }, 
-        boardingHouseLongitude: { [Op.ne]: null } 
-      }, 
-      attributes: ['id', 'fullName', 'profilePicture', 'boardingHouseName', 'boardingHouseAddress', 'boardingHouseLatitude', 'boardingHouseLongitude', 'roomsAvailable', 'occupiedRooms', 'contactNumber', 'applicationStatus', 'isSuspended', 'publicMapUnregistered']
-    }); 
-    const branches = await listApprovedBranchPins(barangay);
-    res.json({ data: [...data, ...branches] });
-  } catch (e) { next(e); } 
+export const mapHouses = async (req, res, next) => {
+  try {
+    const barangay = await barangayOf(req);
+    const listings = (await publicDormListings()).filter(listing => listing.barangay === barangay &&
+      listing.latitude != null && listing.longitude != null);
+    res.json({ data: listings.map(listing => ({
+      id: listing.id, fullName: listing.fullName, profilePicture: listing.ownerProfilePicture,
+      boardingHouseName: listing.boardingHouseName, boardingHouseAddress: listing.boardingHouseAddress,
+      boardingHouseLatitude: listing.latitude, boardingHouseLongitude: listing.longitude,
+      roomsAvailable: listing.roomsAvailable, contactNumber: listing.contactNumber,
+      applicationStatus: listing.registrationStatus === 'registered' ? 'approved' : 'unregistered',
+      publicMapUnregistered: listing.registrationStatus === 'unregistered'
+    })) });
+  } catch (error) { next(error); }
 };
 
 export const messages = async (req, res, next) => { 

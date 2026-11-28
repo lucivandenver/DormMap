@@ -671,6 +671,9 @@ export const registerUser = async (req, res) => {
     }
 
     const isTenant = normalizedAccountType === 'tenant';
+    if (isTenant && !req.files?.validIdPicture?.[0]) {
+      return renderRegisterPage(res, { authAccountType: 'tenant', authError: 'Upload a valid student or government-issued ID.', authValues: req.body });
+    }
     if (isTenant && gender && !isTenantGender(gender)) {
       return renderRegisterPage(res, { authAccountType: 'tenant', authError: 'Choose Male or Female.', authValues: req.body });
     }

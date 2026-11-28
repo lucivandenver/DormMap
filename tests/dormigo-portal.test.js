@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { User } from '../models/userModel.js';
 import { OwnerRoom, OwnerTenant, OwnerPayment, BoardingHouse } from '../models/ownerModels.js';
+import { Barangay } from '../models/adminModels.js';
 import { Op } from 'sequelize';
 import { TenantApplication } from '../models/tenantModels.js';
 import { reportDay } from '../services/reportCalendar.js';
@@ -103,6 +104,28 @@ test('owner chat calculates confirmed monthly rent and reservation collections',
   );
   assert.match(result.reply, /collections this month.*650\.00/);
   assert.deepEqual(result.actionCards, []);
-  assert.deepEqual(payments.mock.calls[0].arguments[0].where, { ownerId: 12, status: 'paid' });
+  assert.deepEqual(payments.mock.calls[0].arguments[0].where, { ownerId: 12 });
   assert.equal(reservations.mock.calls[0].arguments[0].where.ownerId, 12);
+});
+
+test('BPLO resolves the screenshot question by barangay and other portals cannot borrow that scope', async t => {
+  const lookup = t.mock.method(Barangay, 'findAll', async () => [{ name: 'Labasan' }]);
+  const question = 'ilan na ang boaring house sa barangay labasan?';
+  const readMetric = async (metric, scope, location) => {
+    assert.match(metric.label, /boarding houses/i);
+    assert.equal(scope.barangay, 'Labasan');
+    assert.equal(location, 'Labasan');
+    return '**Recorded boarding houses and branches in Barangay Labasan**: 3.';
+  };
+  const options = { readMetric, classify: () => assert.fail('The screenshot question should work without Gemini.') };
+  const bplo = await processDormigoPortalChat(question, dormigoPortalPolicy('bplo_admin'), {}, options);
+  assert.match(bplo.reply, /Barangay Labasan.*3/);
+  const official = await processDormigoPortalChat(question, dormigoPortalPolicy('barangay'), { barangay: 'Orconuma' }, options);
+  assert.match(official.reply, /Orconuma/);
+  const owner = await processDormigoPortalChat(question, dormigoPortalPolicy('boarding_house_owner'), {}, options);
+  assert.match(owner.reply, /sarili mong property/);
+  assert.equal(lookup.mock.callCount(), 0);
+  const unknown = await processDormigoPortalChat('How many rooms in Barangay Unknown?', dormigoPortalPolicy('bplo_admin'), {}, options);
+  assert.match(unknown.reply, /Hindi ko makita/);
+  assert.equal(lookup.mock.callCount(), 1);
 });

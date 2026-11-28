@@ -36,6 +36,7 @@ function setup(t, { onlineCheckout = false, hasSubmission = false } = {}) {
   t.mock.method(OwnerTenant, 'findAll', async () => [rental]);
   t.mock.method(OwnerTenant, 'findOne', async () => rental);
   t.mock.method(OwnerPayment, 'findOne', async ({ where }) => Object.hasOwn(where, 'tenantId') || typeof where.id !== 'object' ? bill : null);
+  t.mock.method(OwnerPayment, 'findAll', async () => []);
   t.mock.method(TenantApplication, 'findOne', async () => null);
   t.mock.method(Payment, 'count', async () => Number(onlineCheckout));
   t.mock.method(Payment, 'findAll', async () => onlineCheckout ? [{ id: 10, paymongoCheckoutId: null }] : []);

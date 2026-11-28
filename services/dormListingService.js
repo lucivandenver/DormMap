@@ -45,6 +45,19 @@ function coordinate(value, max) {
   return Number.isFinite(number) && Math.abs(number) <= max ? number : null;
 }
 
+export function boardingHouseCoordinates(house) {
+  const latitude = coordinate(house?.latitude, 90);
+  const longitude = coordinate(house?.longitude, 180);
+  if (latitude !== null && longitude !== null) return { latitude, longitude };
+
+  const pin = String(house?.mapPin || '').match(/^(?:Lat|Coordinates:)\s*(-?\d+(?:\.\d+)?)[,\s]+(?:Lon\s*)?(-?\d+(?:\.\d+)?)$/i);
+  const savedLatitude = coordinate(pin?.[1], 90);
+  const savedLongitude = coordinate(pin?.[2], 180);
+  return savedLatitude !== null && savedLongitude !== null
+    ? { latitude: savedLatitude, longitude: savedLongitude }
+    : { latitude: null, longitude: null };
+}
+
 function price(value) {
   if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
@@ -55,7 +68,7 @@ export async function listTenantDorms(tenantId, query = {}, { includeUnregistere
   const owners = await User.findAll({
     where: includeUnregistered ? { accountType: 'boarding_house_owner', isSuspended: false, isArchived: false, [Op.or]: [{ applicationStatus: { [Op.in]: ['approved','approved_barangay'] }, publicMapUnregistered: false }, { publicMapUnregistered: true, publicMapPublished: true }] } : approvedOwnerWhere,
     attributes: ['id', 'fullName', 'profilePicture', 'contactNumber', 'boardingHouseName', 'boardingHouseAddress',
-      'boardingHousePicture', 'barangay', 'boardingHouseLatitude', 'boardingHouseLongitude',
+      'boardingHousePicture', 'barangay', 'boardingHouseLatitude', 'boardingHouseLongitude', 'mapPin',
       'rentalPriceMin', 'rentalPriceMax', 'rentPerRoom', 'rentPerHead', 'amenities', 'houseRules', 'roomTypes', 'paymentMethods', 'galleryImages', 'createdAt', 'publicMapUnregistered'],
   });
   const ownerIds = owners.map(owner => owner.id);
@@ -110,11 +123,10 @@ export async function listTenantDorms(tenantId, query = {}, { includeUnregistere
         ...(isPrimary && Array.isArray(legacyImages) ? legacyImages : []),
         ...ownerPhotos.filter(photo => photo.boardingHouseId === house?.id || (!photo.boardingHouseId && isPrimary)).map(photo => photo.imageUrl)
       ].filter(url => typeof url === 'string' && url.trim()))];
-      const houseLatitude = coordinate(house?.latitude, 90);
-      const houseLongitude = coordinate(house?.longitude, 180);
-      const hasHousePin = houseLatitude !== null && houseLongitude !== null;
-      const latitude = hasHousePin ? houseLatitude : isPrimary ? coordinate(owner.boardingHouseLatitude, 90) : null;
-      const longitude = hasHousePin ? houseLongitude : isPrimary ? coordinate(owner.boardingHouseLongitude, 180) : null;
+      const housePin = boardingHouseCoordinates(house);
+      const { latitude, longitude } = housePin.latitude !== null || !isPrimary ? housePin : boardingHouseCoordinates({
+        latitude: owner.boardingHouseLatitude, longitude: owner.boardingHouseLongitude, mapPin: owner.mapPin
+      });
       const key = house ? `bh-${house.id}` : `owner-${owner.id}`;
       const name = house?.name || owner.boardingHouseName || `${owner.fullName}'s Boarding House`;
       const houseRooms = rooms.filter(room => room.ownerId === owner.id &&

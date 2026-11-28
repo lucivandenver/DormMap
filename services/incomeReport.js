@@ -3,12 +3,11 @@ import { nextPeriod, periodStart, reportDay, shiftReportDay } from './reportCale
 
 export function incomeEntries(payments, reservations) {
   return [
-    ...payments.filter(payment => payment.status === 'paid').map(payment => ({
-      date: payment.paidDate,
-      month: payment.month,
-      kind: 'rent',
-      cents: Math.round(confirmedRentAmount(payment) * 100)
-    })),
+    ...payments.flatMap(payment => payment.installments?.length
+      ? payment.installments.map(receipt => ({ date: receipt.paidDate, kind: 'rent', cents: Math.round(receipt.amount * 100) }))
+      : payment.status === 'paid' ? [{
+        date: payment.paidDate, month: payment.month, kind: 'rent', cents: Math.round(confirmedRentAmount(payment) * 100)
+      }] : []),
     ...reservations.map(reservation => ({
       date: reportDay(reservation.reservationApprovedAt),
       kind: 'reservation',
