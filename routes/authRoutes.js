@@ -40,6 +40,10 @@ const upload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024, files: 1013, fields: 750, parts: 1763 },
   fileFilter: (req, file, cb) => {
+    if (file.fieldname === 'profilePicture' &&
+        (!file.mimetype.startsWith('image/') || !/\.(jpe?g|png|webp)$/i.test(file.originalname))) {
+      return cb(Object.assign(new Error('Upload a JPG, PNG, or WebP profile picture.'), { status: 422 }));
+    }
     if (!allowedMimeTypes.has(file.mimetype) || !['.jpg','.jpeg','.png','.webp','.pdf'].includes(path.extname(file.originalname).toLowerCase())) {
       return cb(Object.assign(new Error('Only JPG, PNG, WebP, and PDF files are allowed.'), { status: 422 }));
     }

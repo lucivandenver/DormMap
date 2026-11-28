@@ -1306,6 +1306,8 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         password: fixturePassword, confirmPassword: fixturePassword, acceptTerms: 'on', gender: 'male',
         selectedBoardingHouse: `bh-${branch.id}`, requestedRoomId: String(preferred.id) })) signup.set(field, value);
       signup.set('validIdPicture', new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'id.pdf');
+      const profilePng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5X8AAAAASUVORK5CYII=', 'base64');
+      signup.set('profilePicture', new Blob([profilePng], { type: 'image/png' }), 'tenant-avatar.png');
       const signedUp = await request('/register', null, { method: 'POST', body: signup });
       assert.equal(signedUp.status, 302, await signedUp.clone().text());
       assert.equal(signedUp.headers.get('location'), '/tenant-dashboard');
@@ -1313,6 +1315,12 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.ok(passwordTenant);
       ids.push(passwordTenant.id);
       assert.equal(passwordTenant.gender, 'male');
+      assert.match(passwordTenant.profilePicture, /^\/uploads\/.*-tenant-avatar\.png$/);
+      assert.match(passwordTenant.validIdPicture, /^\/documents\//);
+      const dashboard = await request('/tenant-dashboard', signedUp.headers.get('set-cookie').split(';')[0]);
+      const tenantHtml = await dashboard.text();
+      assert.ok(tenantHtml.includes(`id="profOverviewAvatar" src="${passwordTenant.profilePicture}"`));
+
 
       const adminCookie = await login(admin.email);
       const analyticsQuery = new URLSearchParams({ role: 'tenant', search: email });
