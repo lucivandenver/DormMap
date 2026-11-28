@@ -20,7 +20,11 @@ export function rentBillPaid(bill) {
 }
 
 export function rentBillRemaining(bill) {
-  return bill.status === 'paid' ? 0 : Math.max(0, Math.round((rentBillTotal(bill) - rentBillPaid(bill)) * 100) / 100);
+  return bill.status !== 'pending' ? 0 : Math.max(0, Math.round((rentBillTotal(bill) - rentBillPaid(bill)) * 100) / 100);
+}
+
+export function rentBillOutstanding(bill) {
+  return bill.isAdvance && rentBillPaid(bill) === 0 ? 0 : rentBillRemaining(bill);
 }
 
 export function rentInstallment(bill, receipt) {

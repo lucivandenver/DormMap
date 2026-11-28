@@ -614,6 +614,71 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         json('PATCH', { method: 'Cash', confirmedDate: history.today, submissionId: resubmission.submissionId }))).status, 200);
       assert.equal((await request('/api/payments/qrph/create', tenantCookie, json('POST', {}))).status, 410);
     });
+    await t.test('tenant advance rent covers a future month once and uses owner payment review', async () => {
+      const ownerCookie = await login(owner.email);
+      const tenantCookie = await login(second.email);
+      const rental = await OwnerTenant.findOne({ where: { tenantUserId: second.id, status: 'active' } });
+      const currentRent = rental.monthlyRent;
+      const originalEnd = rental.contractEnd;
+      const balance = Number(rental.balance);
+      await rental.update({ monthlyRent: 1500, contractEnd: null });
+      try {
+        const historyUrl = '/tenant-dashboard/api/payments';
+        const history = await (await request(historyUrl, tenantCookie)).json();
+        assert.equal(history.advanceRentAmount, 1500);
+        const [year, currentMonth] = history.today.split('-').map(Number);
+        const month = new Date(Date.UTC(year, currentMonth + 3, 1)).toISOString().slice(0, 7);
+        const cash = (billingMonth, amount) => {
+          const body = new FormData();
+          for (const [key, value] of Object.entries({ month: billingMonth, method: 'Cash', paidDate: history.today, amountPaid: amount })) {
+            body.set(key, value);
+          }
+          return { method: 'POST', body };
+        };
+        const endpoint = historyUrl + '/advance';
+        assert.equal((await request(endpoint, tenantCookie, cash(history.today.slice(0, 7), '1000'))).status, 422);
+        assert.equal((await request(endpoint, tenantCookie, cash(month, '1500.01'))).status, 422);
+        const submission = await request(endpoint, tenantCookie, cash(month, '1000'));
+        assert.equal(submission.status, 201, await submission.clone().text());
+        const { data: advance } = await submission.json();
+        assert.equal(advance.isAdvance, true);
+        assert.equal(advance.month, month);
+        assert.equal(advance.reviewStatus, 'submitted');
+        assert.equal((await request(endpoint, tenantCookie, cash(month, '1000'))).status, 409);
+        const pending = await (await request(historyUrl, tenantCookie)).json();
+        assert.equal(pending.totalBalance, history.totalBalance);
+        assert.equal(Number((await rental.reload()).balance), balance);
+
+        const invoiceUrl = '/owner-dashboard/api/payments';
+        const invoice = await request(invoiceUrl, ownerCookie, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tenantId: rental.id, amount: '1500', dueDate: month + '-01' })
+        });
+        assert.equal(invoice.status, 409);
+        const ownerRecords = await (await request(invoiceUrl, ownerCookie)).json();
+        assert.ok(ownerRecords.data.some(record => record.id === advance.id && record.isAdvance));
+
+        const confirm = record => request(invoiceUrl + '/' + advance.id + '/pay', ownerCookie, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ submissionId: record.submissionId, confirmedDate: history.today })
+        });
+        const partial = await confirm(advance);
+        assert.equal(partial.status, 200, await partial.clone().text());
+        assert.equal((await partial.json()).data.status, 'pending');
+        assert.equal(Number((await rental.reload()).balance), balance + 500);
+        assert.equal((await request(historyUrl + '/' + advance.id + '/submit', tenantCookie, cash(month, '500'))).status, 200);
+
+        const settled = await confirm(await OwnerPayment.findByPk(advance.id));
+        assert.equal(settled.status, 200, await settled.clone().text());
+        const { data: paid } = await settled.json();
+        assert.equal(paid.status, 'paid');
+        assert.equal(Number(paid.amountPaid), 1500);
+        assert.equal(Number((await rental.reload()).balance), balance);
+        assert.equal((await request(endpoint, tenantCookie, cash(month, '1500'))).status, 409);
+      } finally {
+        await rental.update({ monthlyRent: currentRent, contractEnd: originalEnd });
+      }
+    });
     await t.test('QR Ph checkout binds the correct tenant bill; duplicate webhooks reconcile once', async () => {
       const linked = await OwnerTenant.findOne({ where: { tenantUserId: second.id, ownerId: owner.id } });
       const other = await OwnerTenant.create({ ownerId: owner.id, fullName: 'Different payer', balance: 900 });

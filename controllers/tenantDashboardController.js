@@ -1,7 +1,7 @@
 import { sequelize } from '../models/db.js';
 import { ownerPaymentConfig } from '../services/ownerPaymentConfig.js';
-import { rentBillPaid, rentBillRemaining, confirmedRentAmount } from '../services/paymentAmounts.js';
-import { manilaToday, submitRentPayment } from '../services/manualPaymentService.js';
+import { rentBillPaid, rentBillRemaining, rentBillOutstanding, confirmedRentAmount } from '../services/paymentAmounts.js';
+import { manilaToday, submitAdvanceRent, submitRentPayment } from '../services/manualPaymentService.js';
 import { createTenantApplication, closeDuplicatePendingApplications, findApplicationProperty, registrationApplicationDetails } from '../services/tenantApplicationService.js';
 import { reservationFields, reservationRequested, reservationTransaction, storeReservationProof } from '../services/tenantReservationService.js';
 import { storeReviewFile } from '../services/reviewFileService.js';
@@ -151,9 +151,9 @@ export const overview = async (req, res, next) => {
     const today = new Date();
 
     // Payment statistics calculation
-    const pendingPayment = payments.find(p => p.status === 'pending');
+    const pendingPayment = payments.find(p => rentBillOutstanding(p) > 0);
     const monthlyRentAmount = tenantRec?.monthlyRent ? Number(tenantRec.monthlyRent) : (room?.rentalPrice ? Number(room.rentalPrice) : 0);
-    const outstandingBalance = tenantRec?.balance ? Number(tenantRec.balance) : payments.filter(p => p.status === 'pending').reduce((sum, p) => sum + rentBillRemaining(p), 0);
+    const outstandingBalance = tenantRec?.balance ? Number(tenantRec.balance) : payments.filter(p => p.status === 'pending').reduce((sum, p) => sum + rentBillOutstanding(p), 0);
     const nextDueDate = pendingPayment ? pendingPayment.dueDate : (tenantRec?.contractEnd || 'N/A');
     const paymentStatus = pendingPayment ? (new Date(pendingPayment.dueDate) < today ? 'overdue' : 'pending') : 'up_to_date';
 
@@ -164,7 +164,7 @@ export const overview = async (req, res, next) => {
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const label = d.toLocaleString('default', { month: 'short' });
       const paid = payments.filter(p => p.status === 'paid' && p.month === key).reduce((s, p) => s + confirmedRentAmount(p), 0);
-      const pending = payments.filter(p => p.status === 'pending' && p.month === key).reduce((s, p) => s + Number(p.amount), 0);
+      const pending = payments.filter(p => p.month === key).reduce((s, p) => s + rentBillOutstanding(p), 0);
       months.push({ label, paid, pending, month: key });
     }
 
@@ -389,7 +389,7 @@ export const getPaymentHistory = async (req, res, next) => {
     });
 
     const totalPaid = payments.reduce((s, p) => s + rentBillPaid(p), 0);
-    const totalBalance = payments.filter(p => p.status === 'pending').reduce((s, p) => s + rentBillRemaining(p), 0);
+    const totalBalance = payments.filter(p => p.status === 'pending').reduce((s, p) => s + rentBillOutstanding(p), 0);
 
     const owners = await User.findAll({ where: { id: { [Op.in]: [...new Set(stays.map(stay => stay.ownerId))] } }, attributes: ['id', 'boardingHouseName'] });
     const houseByStay = new Map(stays.map(stay => [stay.id, owners.find(owner => owner.id === stay.ownerId)?.boardingHouseName]));
@@ -397,12 +397,20 @@ export const getPaymentHistory = async (req, res, next) => {
     res.json({
       payments: payments.map(payment => ({ ...payment.toJSON(), remainingAmount: rentBillRemaining(payment), confirmedAmount: rentBillPaid(payment), boardingHouseName: houseByStay.get(payment.tenantId) || null, currentStay: payment.tenantId === tenantRec?.id })),
       paymentOptions: ownerPaymentConfig(owner),
+      advanceRentAmount: Number(tenantRec?.monthlyRent) || null,
       today: manilaToday(),
       totalPaid,
       totalBalance,
       tenantRecord: tenantRec
     });
   } catch (err) { next(err); }
+};
+
+export const submitAdvancePayment = async (req, res, next) => {
+  try {
+    const data = await submitAdvanceRent(req.currentUser, req.body, req.file);
+    res.status(201).json({ data, message: 'Advance payment submitted for owner review.' });
+  } catch (error) { next(error); }
 };
 
 export const submitPayment = async (req, res, next) => {

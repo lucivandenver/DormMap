@@ -85,6 +85,7 @@ export const BoardingHouseReview = sequelize.define('BoardingHouseReview', {
 });
 
 const manualPaymentColumns = {
+  isAdvance: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   submissionId: { type: DataTypes.CHAR(36), allowNull: true },
   submissionNotes: { type: DataTypes.TEXT, allowNull: true },
   reviewStatus: { type: DataTypes.STRING(16), allowNull: true },

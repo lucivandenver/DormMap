@@ -14,6 +14,7 @@ import {
   submitMoveOut,
   getPaymentHistory,
   submitPayment,
+  submitAdvancePayment,
   getRentalInformation,
   getMaintenanceRequests,
   createMaintenanceRequest,
@@ -68,6 +69,7 @@ router.post('/api/boarding-house-rating', submitBoardingHouseRating);
 router.get('/api/stays', getStayHistory);
 router.post('/api/stays/move-out', submitMoveOut);
 router.get('/api/payments', getPaymentHistory);
+router.post('/api/payments/advance', paymentProof('proof'), submitAdvancePayment);
 router.post('/api/payments/:id/submit', paymentProof('proof'), submitPayment);
 router.get('/api/rental-info', getRentalInformation);
 
