@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { User } from '../models/userModel.js';
 import { OwnerRoom, OwnerTenant, OwnerPayment, BoardingHouse } from '../models/ownerModels.js';
-import { Barangay } from '../models/adminModels.js';
+import { Barangay, BusinessPermit, BploDataRequest } from '../models/adminModels.js';
 import { Op } from 'sequelize';
 import { TenantApplication } from '../models/tenantModels.js';
 import { reportDay } from '../services/reportCalendar.js';
@@ -128,4 +128,50 @@ test('BPLO resolves the screenshot question by barangay and other portals cannot
   const unknown = await processDormigoPortalChat('How many rooms in Barangay Unknown?', dormigoPortalPolicy('bplo_admin'), {}, options);
   assert.match(unknown.reply, /Hindi ko makita/);
   assert.equal(lookup.mock.callCount(), 1);
+});
+
+test('an owner can ask for one invoice balance without reading another owner’s record', async t => {
+  const find = t.mock.method(OwnerPayment, 'findOne', async options => {
+    assert.deepEqual(options.where, { id: 12, ownerId: 7 });
+    return { id: 12, month: '2026-11', status: 'pending', amount: 1500, amountPaid: 1000 };
+  });
+  const owner = dormigoPortalPolicy('boarding_house_owner');
+  const answer = await processDormigoPortalChat('Magkano ang balance ng invoice #12?', owner, { userId: 7 });
+  assert.match(answer.reply, /Invoice #12.*₱500\.00/);
+  assert.deepEqual(answer.actionCards, []);
+  find.mock.mockImplementation(async () => null);
+  assert.match((await processDormigoPortalChat('Invoice #12', owner, { userId: 7 })).reply, /Walang invoice/);
+  assert.equal(find.mock.callCount(), 2);
+});
+
+test('permit status and BPLO deadline questions read role-specific records', async t => {
+  const permits = t.mock.method(BusinessPermit, 'findOne', async options => {
+    assert.deepEqual(options.where, { ownerId: 7 });
+    return { expirationDate: '2099-03-04', status: 'active' };
+  });
+  const requests = t.mock.method(BploDataRequest, 'findAll', async options => {
+    assert.equal(options.where.status, 'active');
+    assert.equal(options.limit, 5);
+    return [{ id: 15, title: 'January inventory', submissionDeadline: '2099-04-03', priority: 'high' }];
+  });
+  const owner = dormigoPortalPolicy('boarding_house_owner');
+  const bplo = dormigoPortalPolicy('bplo_admin');
+  assert.match((await processDormigoPortalChat('Ano ang expiration date ng business permit namin?', owner, { userId: 7 }, {
+    classify: async (_question, _policy, _metrics, records) => {
+      assert.ok(records.ownerPermitStatus);
+      assert.ok(!records.bploRequestDeadlines);
+      return 'ownerPermitStatus';
+    }
+  })).reply, /2099-03-04/);
+
+  const question = 'What are the upcoming data request deadlines?';
+  assert.match((await processDormigoPortalChat(question, bplo, {})).reply, /January inventory.*2099-04-03/);
+  assert.match((await processDormigoPortalChat(question, owner, { userId: 7 }, {
+    classify: async () => 'bploRequestDeadlines'
+  })).reply, /only help/);
+  assert.equal(requests.mock.callCount(), 1);
+
+  const workflow = await processDormigoPortalChat('Paano mag confirm ng partial payment?', owner, { userId: 7 });
+  assert.match(workflow.reply, /confirmed payments reach the invoice total/);
+  assert.equal(permits.mock.callCount(), 1);
 });
