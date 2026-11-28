@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import { findActiveRental } from './rentalIdentityService.js';
 import { sequelize } from '../models/db.js';
 import { User } from '../models/userModel.js';
@@ -18,7 +19,7 @@ export const initiateRentPayment = async ({ user, billingMonth, tenantPaymentId 
   await User.findByPk(user.id, { transaction, lock: transaction.LOCK.UPDATE });
   const tenantRec = await findActiveRental(user, { transaction });
   if (!tenantRec) throw new Error('No active rental record is linked to your account.');
-  const owner = await User.findByPk(tenantRec.ownerId, { transaction });
+  const owner = await User.findByPk(tenantRec.ownerId, { transaction, lock: transaction.LOCK.UPDATE });
   if (!owner || owner.isSuspended || owner.isArchived || owner.publicMapUnregistered || !['approved','approved_barangay'].includes(owner.applicationStatus)) throw new Error('This owner is not currently eligible for online rent collection.');
   const room = tenantRec.roomId ? await OwnerRoom.findOne({ where: { id: tenantRec.roomId, ownerId: owner.id }, transaction }) : null;
   if (tenantRec.roomId && !room) throw new Error('Your room assignment needs correction by the owner.');
@@ -29,9 +30,13 @@ export const initiateRentPayment = async ({ user, billingMonth, tenantPaymentId 
     bill = await OwnerPayment.findOne({ where: { id: tenantPaymentId, ownerId: owner.id, tenantId: tenantRec.id }, transaction, lock: transaction.LOCK.UPDATE });
     if (!bill) throw new Error('This billing record does not belong to your tenancy.');
     if (bill.status !== 'pending') throw new Error('This billing record is not payable.');
-    if (Number(bill.amountPaid) > 0) throw new Error('Submit the remaining balance through the tenant portal.');
+    if (bill.isAdvance || Number(bill.amountPaid) > 0) throw new Error('Submit the remaining balance through the tenant portal.');
     if (bill.month && bill.month !== month) throw new Error('The selected month does not match this bill.');
   }
+  if (!bill && await OwnerPayment.findOne({
+    where: { ownerId: owner.id, tenantId: tenantRec.id, month, isAdvance: true, status: { [Op.ne]: 'cancelled' } },
+    attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE
+  })) throw new Error('Review the advance payment for this month in the tenant portal.');
   const baseAmount = Number(bill ? bill.amount : tenantRec.monthlyRent ?? room?.rentalPrice ?? 0);
   const penaltyAmount = Number(bill?.penalty || 0);
   const amount = Math.round((baseAmount + penaltyAmount) * 100) / 100;

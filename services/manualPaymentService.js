@@ -6,7 +6,7 @@ import { BarangayNotification } from '../models/adminModels.js';
 import { ownerPaymentConfig, usesPaymentQr } from './ownerPaymentConfig.js';
 import { Op } from 'sequelize';
 import { sequelize } from '../models/db.js';
-import { OwnerNotification, OwnerPayment } from '../models/ownerModels.js';
+import { BoardingHouse, OwnerNotification, OwnerPayment, OwnerRoom } from '../models/ownerModels.js';
 import { Payment } from '../models/paymentModels.js';
 import { fail, ownerLock } from './occupancyService.js';
 import { findActiveRental } from './rentalIdentityService.js';
@@ -53,6 +53,44 @@ export async function assertNoOnlineCheckout(bill, transaction) {
   if (active) fail('A previous online checkout is still open for this bill. The owner must reconcile it before accepting another payment.', 409);
 }
 
+async function advanceRentBill(rental, tenantUserId, month, transaction) {
+  const dueDate = typeof month === 'string' ? month + '-01' : '';
+  if (!/^\d{4}-(0[1-9]|1[0-2])-01$/.test(dueDate) || month <= manilaToday().slice(0, 7)) {
+    fail('Choose a future billing month.');
+  }
+  if (rental.contractEnd && dueDate > rental.contractEnd) fail('Choose a month within your current rental agreement.');
+
+  const existing = await OwnerPayment.findOne({
+    where: { ownerId: rental.ownerId, tenantId: rental.id, month, status: { [Op.ne]: 'cancelled' } },
+    transaction, lock: transaction.LOCK.UPDATE
+  });
+  if (existing) {
+    if (!existing.isAdvance) fail('An invoice already exists for that month. Open Payment History and pay the invoice.', 409);
+    return existing;
+  }
+  if (await Payment.count({
+    where: { ownerId: rental.ownerId, tenantId: tenantUserId, billingMonth: month,
+      status: { [Op.in]: ['PENDING', 'PROCESSING', 'SUCCEEDED'] } }, transaction
+  })) fail('An online rent payment already exists for that month. Ask your owner to review it.', 409);
+  if (!(Number(rental.monthlyRent) > 0)) fail('Ask your owner to set your monthly rent before submitting an advance payment.');
+
+  const room = rental.roomId ? await OwnerRoom.findOne({
+    where: { id: rental.roomId, ownerId: rental.ownerId }, transaction
+  }) : null;
+  if (rental.roomId && !room) fail('Ask your owner to correct your room assignment.', 409);
+  const primary = !room?.boardingHouseId && await BoardingHouse.findOne({
+    where: { ownerId: rental.ownerId, isPrimary: true }, transaction
+  });
+  return OwnerPayment.create({
+    isAdvance: true, ownerId: rental.ownerId, tenantId: rental.id, roomId: rental.roomId,
+    boardingHouseId: room?.boardingHouseId || primary?.id || null, month, dueDate, amount: rental.monthlyRent
+  }, { transaction });
+}
+
+export function submitAdvanceRent(user, fields, proof) {
+  return submitRentPayment(user, null, fields, proof);
+}
+
 export async function submitRentPayment(user, id, fields, proof) {
   const activeRental = await findActiveRental(user);
   if (!activeRental) fail('No active tenancy found.', 404);
@@ -60,17 +98,19 @@ export async function submitRentPayment(user, id, fields, proof) {
     const owner = await ownerLock(activeRental.ownerId, transaction);
     const rental = await findActiveRental(user, { transaction, lock: transaction.LOCK.UPDATE });
     if (rental?.id !== activeRental.id) fail('Your rental assignment changed. Refresh and try again.', 409);
-    const bill = await OwnerPayment.findOne({
+    if (owner.isArchived || owner.isSuspended) fail('Payments are unavailable for this owner account.', 403);
+    const bill = id === null ? await advanceRentBill(rental, user.id, fields.month, transaction) : await OwnerPayment.findOne({
       where: { id, tenantId: rental.id, ownerId: owner.id }, transaction, lock: transaction.LOCK.UPDATE
     });
     if (!bill) fail('Bill not found.', 404);
-    if (bill.status !== 'pending') fail('This bill has already been paid.', 409);
+    if (bill.status !== 'pending') fail('Rent for this billing month is already settled or the bill is closed.', 409);
     if (bill.submittedMethod && bill.reviewStatus !== 'declined') fail('This payment was already submitted for owner review.', 409);
 
     const method = fields.method;
     if (!ownerPaymentConfig(owner).methods.includes(method)) fail('Select a payment method accepted by your owner.');
     const date = validatePaidDate(fields.paidDate);
     const submittedAmount = fields.amountPaid === undefined ? rentBillRemaining(bill) : positivePaymentAmount(fields.amountPaid);
+    if (bill.isAdvance && submittedAmount > rentBillRemaining(bill)) fail('The reported amount cannot exceed rent remaining for this month.');
     const qrPayment = usesPaymentQr(method);
     if (method === 'GCash' && (typeof fields.reference !== 'string' || !/^[0-9]{13}$/.test(fields.reference.trim()))) {
       fail('Enter the 13-digit GCash reference number.');
@@ -85,7 +125,7 @@ export async function submitRentPayment(user, id, fields, proof) {
       submittedMethod: method, submittedPaidDate: date, submittedReference: reference, submittedAmount, paymentProofUrl
     }, { transaction });
     await OwnerNotification.create({
-      ownerId: owner.id, title: 'Rent payment submitted',
+      ownerId: owner.id, title: bill.isAdvance ? 'Advance rent payment submitted' : 'Rent payment submitted',
       body: `${user.fullName} submitted a ${method === 'Cash' ? 'Cash on Hand' : method} payment for ${bill.month || bill.dueDate}. Open Payments to review the details.`,
       type: 'payment_submitted', link: '#payments'
     }, { transaction });
@@ -119,7 +159,8 @@ export async function notifyPaymentReview(bill, tenant, decision, transaction) {
   const partial = confirmed && bill.status === 'pending';
   await BarangayNotification.create({
     userId: tenantId,
-    title: partial ? 'Partial rent payment confirmed' : confirmed ? 'Rent payment confirmed' : 'Rent payment declined',
+    title: bill.isAdvance ? (confirmed ? 'Advance rent payment confirmed' : 'Advance rent payment declined')
+      : partial ? 'Partial rent payment confirmed' : confirmed ? 'Rent payment confirmed' : 'Rent payment declined',
     body: `Your payment for ${bill.month || bill.dueDate} was ${decision} on ${bill.reviewDate}.${partial ? ` Remaining balance: ₱${rentBillRemaining(bill).toFixed(2)}.` : ''}${bill.reviewNotes ? ' Owner notes: ' + bill.reviewNotes : ''}${confirmed ? '' : ' Review the notes and submit your payment details again.'}`,
     type: confirmed ? 'payment_confirmed' : 'payment_declined', link: '#payments'
   }, { transaction });
@@ -132,6 +173,7 @@ export async function prepareManualConfirmation(ownerId, id, fields) {
   if (!bill) fail('Bill not found.', 404);
   assertCurrentSubmission(bill, fields);
   if (bill.status === 'paid') return;
+  if (bill.status !== 'pending') fail('This payment is closed.', 409);
   if (fields.amountPaid !== undefined) positivePaymentAmount(fields.amountPaid);
   if (bill.reviewStatus === 'declined') fail('Wait for the tenant to submit updated payment details.', 409);
   if (bill.reviewStatus === 'confirmed' && !bill.submittedMethod) fail('Wait for a new tenant payment submission.', 409);
