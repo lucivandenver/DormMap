@@ -3291,6 +3291,7 @@
         <td class="p-4 text-xs">${p.paidDate || '-'}</td>
         <td class="p-4 flex gap-2">
           <button onclick="reviewPayment(${p.id})" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-50">Review</button>
+          ${p.canRemoveIncorrectPayment ? `<button type="button" class="rounded-lg border px-3 py-2 text-xs text-rose-700" onclick="removeIncorrectPaidPayment(${p.id})">Delete incorrect payment</button>` : ''}
           ${p.status === 'pending' ? `<button type="button" class="rounded-lg border px-3 py-2 text-xs" onclick="openPaymentModal(${p.id})">Edit invoice</button>` : ''}
           ${p.status === 'pending' && !p.confirmedAmount && (!p.submittedMethod || (p.isAdvance && p.reviewStatus === 'declined')) ? `<button type="button" class="rounded-lg border px-3 py-2 text-xs text-rose-700" onclick="cancelInvoice(${p.id})">Cancel invoice</button>` : ''}
         </td>
@@ -3298,6 +3299,18 @@
     `).join('');
 
     if (!data.length) tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-sm text-slate-500">No monthly bills for this selection.</td></tr>';
+  }
+
+  async function removeIncorrectPaidPayment(id) {
+    const bill = ownerBills.find(record => record.id === id && record.canRemoveIncorrectPayment);
+    if (!bill || !await DormMapFeedback.confirm(
+      `Permanently remove the ${paymentAmountText(bill.confirmedAmount)} payment for ${bill.tenantName}, paid on ${bill.paidDate}?`
+    )) return;
+    try {
+      const { message } = await ownerRequest(`/owner-dashboard/api/payments/${id}/one-time-correction`, { method: 'DELETE' });
+      ownerToast(message);
+      await Promise.all([loadPayments(), loadOverview()]);
+    } catch (error) { ownerToast(error.message, true); }
   }
 
   async function cancelInvoice(id) {
