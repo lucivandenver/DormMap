@@ -572,6 +572,10 @@
                 </select>
               </label>
               <label>
+                <span class="mb-1 block text-[13px] font-semibold text-slate-700">Profile picture (optional)</span>
+                <input type="file" name="profilePicture" accept="image/jpeg,image/png,image/webp" class="w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-2.5 text-sm file:mr-4 file:rounded-full file:border-0 file:bg-[var(--dormmap-primary)] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white">
+              </label>
+              <label>
                 <span class="mb-1 block text-[13px] font-semibold text-slate-700">Valid student or government-issued ID (optional)</span>
                 <input type="file" name="validIdPicture" accept="image/jpeg,image/png,image/webp,application/pdf" class="w-full rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-2.5 text-sm file:mr-4 file:rounded-full file:border-0 file:bg-[var(--dormmap-primary)] file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white">
               </label>
