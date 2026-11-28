@@ -56,8 +56,8 @@
                 <option value="female">Female</option>
               </select>
             </label>
-            <label for="tenantSetupId">Student or government-issued ID <span aria-hidden="true">*</span>
-              <input type="file" id="tenantSetupId" name="validIdPicture" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+            <label for="tenantSetupId">Student or government-issued ID (optional)
+              <input type="file" id="tenantSetupId" name="validIdPicture" accept="image/jpeg,image/png,image/webp,application/pdf">
               <small>JPG, PNG, WebP, or PDF up to 5 MB.</small>
             </label>
             <label for="tenantSetupPicture">Profile picture (optional)

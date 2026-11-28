@@ -1,4 +1,4 @@
-<script src="/js/tenant-registration.js?v=5" defer></script>
+<script src="/js/tenant-registration.js?v=6" defer></script>
 <div class="registration-property" data-registration-property>
   <label for="registrationHouseSearch">Search boarding house <small>(optional)</small></label>
   <div class="registration-property-search">
@@ -13,10 +13,6 @@
   <ul id="registrationHouseResults" class="registration-house-results" data-house-results aria-label="Boarding house search results" hidden></ul>
   <button type="button" class="registration-text-button" data-retry-houses hidden>Retry loading boarding houses</button>
 
-  <p class="registration-property-hint">Tap a map pin or use search to view details and select a boarding house. You can also choose one later.</p>
-  <div class="registration-property-map" data-house-map role="region" aria-label="Map of boarding houses"></div>
-  <p class="registration-property-hint" data-map-unavailable hidden>The map could not load. You can still use search.</p>
-
   <input type="hidden" name="selectedBoardingHouse" value="{{selection.selectedBoardingHouse}}">
   <div class="registration-house-selection" data-house-selection hidden>
     <img data-selected-photo alt="" hidden>
@@ -27,6 +23,10 @@
     </div>
     <button type="button" class="registration-text-button" data-clear-house>Clear</button>
   </div>
+  <p class="registration-property-hint">Tap a map pin or use search to view details and select a boarding house. You can also choose one later.</p>
+  <div class="registration-property-map" data-house-map role="region" aria-label="Map of boarding houses"></div>
+  <p class="registration-property-hint" data-map-unavailable hidden>The map could not load. You can still use search.</p>
+
   <label data-room-preference hidden>Preferred room <small>(optional)</small>
     <select name="requestedRoomId" data-selected="{{selection.requestedRoomId}}" aria-describedby="registrationRoomHint" disabled>
       <option value="">No preference</option>
