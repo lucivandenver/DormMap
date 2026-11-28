@@ -2588,6 +2588,7 @@
   let manageTenantView = 'active';
   let ownerTenantRequest = 0;
   let tenantRecords = [];
+  let archivedApplications = [];
 
   manageTenantButtons.forEach(button => {
     button.value = button.dataset.manageTenantsView;
@@ -2616,13 +2617,12 @@
     const archived = view === 'archive';
     markTenantView(manageTenantButtons, view);
     tenantBatch.classList.toggle('hidden', view === 'pending');
-    applicationBatch.classList.toggle('hidden', view === 'active');
+    applicationBatch.classList.toggle('hidden', view !== 'pending');
     document.getElementById('ownerWalkInSection').classList.toggle('hidden', view !== 'active');
     document.getElementById('ownerTenantHeading').textContent = archived ? 'Tenant Archive' : 'Current Tenants';
     document.getElementById('registerOwnerTenant').classList.toggle('hidden', archived);
-    document.getElementById('pendingAppsHeading').textContent = archived ? 'Archived Applications' : 'Rental Applications';
-    document.getElementById('pendingAppsHelp').classList.toggle('hidden', archived);
     tenantRecords = [];
+    archivedApplications = [];
     applicationReviews.clear();
     ownerTenantsTable.dataset.state = 'loading';
     document.getElementById('pendingAppsList').dataset.state = 'loading';
@@ -2637,15 +2637,18 @@
     try {
       if (!_allBoardingHouses.length && !await loadBoardingHouses()) throw new Error('Could not load boarding houses.');
       if (request !== ownerTenantRequest) return;
-      if (view !== 'active') loadPendingApplications();
+      if (view === 'pending') return loadPendingApplications();
       if (view === 'active') loadWalkInAccounts();
-      if (view === 'pending') return;
       const params = new URLSearchParams(branchQuery('tenants'));
       if (archived) params.set('view', 'archive');
       else params.set('status', 'active');
-      const { data } = await ownerRequest(`/owner-dashboard/api/tenants?${params}`);
+      const [tenants, applications] = await Promise.all([
+        ownerRequest(`/owner-dashboard/api/tenants?${params}`),
+        archived ? ownerRequest('/owner-dashboard/api/pending-applications' + withArchived(branchQuery('tenants'), true)) : null
+      ]);
       if (request !== ownerTenantRequest) return;
-      tenantRecords = data;
+      tenantRecords = tenants.data;
+      archivedApplications = applications?.data || [];
       ownerTenantsTable.dataset.state = '';
     } catch (error) {
       if (request !== ownerTenantRequest) return;
@@ -2681,20 +2684,30 @@
           </td>
         </tr>
       `;
+    const applicationRows = archived ? archivedApplications
+      .filter(app => tenantMatches({ ...app, roomNumber: app.room?.roomNumber }, ownerTenantSearch.value))
+      .map(app => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50/50">
+          <td class="p-4 font-bold text-slate-800">${esc(app.fullName)}<p class="text-xs font-medium text-slate-500">Archived applicant</p></td>
+          <td class="p-4 text-xs text-slate-500">${esc(app.contactNumber || app.email || '—')}</td>
+          <td class="p-4">${esc(app.room?.roomNumber ? 'Room ' + app.room.roomNumber : app.preferredRoomLabel || 'Unassigned')}<p class="text-xs text-slate-500">${esc(app.boardingHouseName || '')}</p></td>
+          <td class="p-4 text-slate-500">—</td>
+          <td class="p-4 text-slate-500">—</td>
+          <td class="p-4 text-xs text-slate-600">Archived</td>
+        </tr>`) : [];
     const message = state === 'loading' ? 'Loading tenants…' : state === 'error' ? 'Could not load tenants. Try Refresh Data.'
-      : ownerTenantSearch.value.trim() ? 'No matching tenants.' : archived ? 'No archived or former tenant records.' : 'No current tenants.';
-    ownerTenantsTable.innerHTML = tenants.map(tenantRow).join('') ||
+      : ownerTenantSearch.value.trim() ? 'No matching tenants.' : archived ? 'No archived tenants or applicants.' : 'No current tenants.';
+    ownerTenantsTable.innerHTML = [...tenants.map(tenantRow), ...applicationRows].join('') ||
       `<tr><td colspan="6" class="p-8 text-center text-sm text-slate-500">${message}</td></tr>`;
     if (state !== 'loading') syncOwnerBatch(tenantBatch);
   }
 
   async function loadPendingApplications() {
     const request = ownerTenantRequest;
-    const view = manageTenantView;
-    if (view === 'active') return;
+    if (manageTenantView !== 'pending') return;
     const list = document.getElementById('pendingAppsList');
     try {
-      const query = withArchived(branchQuery('tenants'), view === 'archive');
+      const query = branchQuery('tenants');
       const { data } = await ownerRequest(`/owner-dashboard/api/pending-applications${query}`);
       if (request !== ownerTenantRequest) return;
       applicationReviews = new Map(data.map(app => [Number(app.applicationId), app]));
@@ -2708,13 +2721,13 @@
   }
 
   function renderPendingApplications() {
-    const archived = manageTenantView === 'archive';
+    if (manageTenantView !== 'pending') return;
     const list = document.getElementById('pendingAppsList');
     const state = list.dataset.state;
     const data = [...applicationReviews.values()].filter(tenant => tenantMatches(tenant, ownerTenantSearch.value));
     document.getElementById('pendingAppsCount').textContent = data.length;
     const message = state === 'loading' ? 'Loading applications…' : state === 'error' ? 'Could not load applications. Try Refresh Data.'
-      : ownerTenantSearch.value.trim() ? 'No matching applications.' : archived ? 'No archived applications.' : 'No open rental applications.';
+      : ownerTenantSearch.value.trim() ? 'No matching applications.' : 'No open rental applications.';
 
     list.innerHTML = data.map(app => `
       <article class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-100 bg-white px-4 py-3">
@@ -2722,10 +2735,10 @@
           <p class="font-bold text-slate-900">${esc(app.fullName)}</p>
           <p class="text-xs text-slate-600">${esc(app.preferredRoomLabel || app.requestedRoomType || 'Any room')} · ${esc(app.reservation?.status === 'pending' ? 'Reservation fee awaiting review' : app.reservation?.status === 'reserved' ? 'Reserved · Awaiting tenant confirmation' : applicationStatusText(app.status))}</p>
         </div>
-        ${archived ? '' : `<div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           ${batchCheckbox(app.applicationId, app.fullName, app.status === 'pending_owner' && !app.reservation)}
           <button type="button" onclick="openTenantReview(${Number(app.applicationId)})" class="rounded-lg border border-emerald-200 px-4 py-2 text-xs font-bold text-emerald-800">Review</button>
-        </div>`}
+        </div>
       </article>`).join('') || `<p class="text-sm text-slate-600">${message}</p>`;
     if (state !== 'loading') syncOwnerBatch(applicationBatch);
   }
