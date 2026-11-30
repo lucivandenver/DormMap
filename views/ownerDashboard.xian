@@ -677,8 +677,8 @@
         <div id="ownerTenantBatch" data-owner-batch class="space-y-3">
         <div class="flex justify-between items-center">
           <h2 id="ownerTenantHeading" class="text-lg font-bold text-slate-800">Current Tenants</h2>
-          <button type="button" id="registerOwnerTenant" onclick="openTenantModal()" class="bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-emerald-800 transition flex items-center gap-2 shadow-sm active:scale-95">
-            <span class="text-base leading-none">＋</span> Register Tenant
+          <button type="button" id="newWalkIn" class="bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-bold hover:bg-emerald-800 transition flex items-center gap-2 shadow-sm active:scale-95">
+            <span class="text-base leading-none">＋</span> Create walk-in account
           </button>
         </div>
         <div data-batch-toolbar class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs" hidden>
@@ -704,10 +704,7 @@
         </div>
         </div>
         <section id="ownerWalkInSection" class="rounded-2xl border border-emerald-100 bg-white p-4" aria-labelledby="walkInHeading">
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="walkInHeading" class="font-bold text-slate-900">Walk-in tenant accounts</h2>
-            <button type="button" id="newWalkIn" class="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Create walk-in account</button>
-          </div>
+          <h2 id="walkInHeading" class="font-bold text-slate-900">Walk-in tenant accounts</h2>
           <div id="walkInAccounts" data-paginate class="mt-2 divide-y divide-slate-100 text-sm"></div>
         </section>
 
@@ -1351,7 +1348,7 @@
 <div id="tenantModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 hidden">
   <div class="bg-white rounded-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
     <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-      <h3 id="tenantModalTitle" class="text-base font-bold text-slate-800">Register Tenant Manually</h3>
+      <h3 id="tenantModalTitle" class="text-base font-bold text-slate-800">Edit Tenant Assignment</h3>
       <button onclick="closeTenantModal()" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button>
     </div>
     <form id="tenantForm" class="space-y-3">
@@ -1390,7 +1387,7 @@
       </div>
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeTenantModal()" class="border border-slate-200 px-4 py-2 rounded-lg text-sm hover:bg-slate-50 transition">Cancel</button>
-        <button type="submit" id="tenantSaveButton" class="bg-emerald-700 text-white px-5 py-2 rounded-lg text-sm font-bold hover:bg-emerald-800 transition active:scale-95">Register</button>
+        <button type="submit" id="tenantSaveButton" class="bg-emerald-700 text-white px-5 py-2 rounded-lg text-sm font-bold hover:bg-emerald-800 transition active:scale-95">Save Changes</button>
       </div>
     </form>
   </div>
@@ -2620,7 +2617,7 @@
     applicationBatch.classList.toggle('hidden', view !== 'pending');
     document.getElementById('ownerWalkInSection').classList.toggle('hidden', view !== 'active');
     document.getElementById('ownerTenantHeading').textContent = archived ? 'Tenant Archive' : 'Current Tenants';
-    document.getElementById('registerOwnerTenant').classList.toggle('hidden', archived);
+    document.getElementById('newWalkIn').classList.toggle('hidden', view !== 'active');
     tenantRecords = [];
     archivedApplications = [];
     applicationReviews.clear();
@@ -3160,6 +3157,7 @@
   });
 
   async function openTenantModal(tenant, returning = false) {
+    if (!tenant?.id) return;
     try {
       const { data } = await ownerRequest('/owner-dashboard/api/rooms');
       tenantAssignmentRooms = data || [];
@@ -3173,9 +3171,9 @@
     }
     const form = document.getElementById('tenantForm');
     form.reset();
-    form.elements.id.value = tenant?.id || '';
-    document.getElementById('tenantModalTitle').textContent = returning ? 'Start New Stay' : tenant ? 'Edit Tenant Assignment' : 'Register Tenant Manually';
-    document.getElementById('tenantSaveButton').textContent = returning ? 'Start New Stay' : tenant ? 'Save Changes' : 'Register';
+    form.elements.id.value = tenant.id;
+    document.getElementById('tenantModalTitle').textContent = returning ? 'Start New Stay' : 'Edit Tenant Assignment';
+    document.getElementById('tenantSaveButton').textContent = returning ? 'Start New Stay' : 'Save Changes';
     const branchSelect = document.getElementById('tenantBranchSelect');
     const branches = new Map(_allBoardingHouses.map(house => [house.id, house.name]));
     branchSelect.replaceChildren(new Option('Choose a branch', ''), ...Array.from(branches, ([id, name]) => new Option(name, id)));
@@ -3183,10 +3181,8 @@
     branchSelect.value = String(assigned?.boardingHouseId || panelBranch('tenants') || branches.keys().next().value || '');
     setTenantFloorOptions(returning ? null : assigned);
     document.getElementById('tenantRoomSelect').required = Boolean(returning || assigned);
-    if (tenant) {
-      for (const key of ['fullName', 'email', 'contactNumber', 'monthlyRent', 'status', 'occupantCount', 'bedNumber', 'moveInDate']) {
-        if (tenant[key] != null) form.elements[key].value = tenant[key];
-      }
+    for (const key of ['fullName', 'email', 'contactNumber', 'monthlyRent', 'status', 'occupantCount', 'bedNumber', 'moveInDate']) {
+      if (tenant[key] != null) form.elements[key].value = tenant[key];
     }
     form.elements.moveInDate.required = returning;
     if (returning) {
@@ -3210,9 +3206,9 @@
     const formData = new FormData(e.target);
     const body = Object.fromEntries(formData.entries());
     const id = body.id;
-    const url = id ? `/owner-dashboard/api/tenants/${id}` : '/owner-dashboard/api/tenants';
+    if (!id) return;
     try {
-      await ownerRequest(url, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      await ownerRequest(`/owner-dashboard/api/tenants/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       closeTenantModal(); ownerToast('Tenant and room occupancy updated.'); loadTenants(); loadRooms(); loadOverview();
     } catch (error) { ownerToast(error.message, true); }
   });

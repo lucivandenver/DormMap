@@ -411,10 +411,6 @@ export const getTenants = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-export const createTenant = async (req, res, next) => {
-  try { const data = await saveTenant(oid(req), null, req.body); await audit(req, 'createTenant', 'Inventory', data?.id || req.params.id, {}); res.status(201).json({ data, message: 'Tenant registered.' }); } catch (error) { next(error); }
-};
-
 export const updateTenant = async (req, res, next) => {
   try { const data = await saveTenant(oid(req), req.params.id, req.body); await audit(req, 'updateTenant', 'Inventory', data?.id || req.params.id, {}); res.status(200).json({ data, message: 'Tenant updated.' }); } catch (error) { next(error); }
 };

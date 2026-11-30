@@ -1,5 +1,6 @@
 {{> head }}
 <script src="/js/landing-search.js?v=2"></script>
+<script src="/js/featured-listings-carousel.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
@@ -23,6 +24,16 @@
         radial-gradient(circle at bottom right, rgba(2, 48, 32, 0.06), transparent 28%),
         #f8fafc;
       color: #1f2937;
+    }
+
+    #featuredViewport { overflow: hidden; padding: .25rem 0 1rem; }
+    #topListingsGrid { --featured-slots: 1; --featured-width: 100%; display: flex; gap: 1.5rem; }
+    #topListingsGrid > article { flex: 0 0 var(--featured-width); min-width: 0; }
+    @media (min-width: 768px) {
+      #topListingsGrid { --featured-slots: 2; --featured-width: calc((100% - 1.5rem) / 2); }
+    }
+    @media (min-width: 1280px) {
+      #topListingsGrid { --featured-slots: 3; --featured-width: calc((100% - 3rem) / 3); }
     }
 
     .font-display {
@@ -514,12 +525,19 @@
       <div class="flex items-end justify-between gap-4">
         <div>
           <p class="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Featured Boarding Houses</p>
-          <h2 class="font-display mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Top verified listings</h2>
+          <h2 id="topVerifiedHeading" class="font-display mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Top verified listings</h2>
         </div>
-        <a href="/boarding-houses" id="toggleVerifiedListings" class="text-sm font-semibold text-[var(--dormmap-primary)]">View all</a>
+        <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+          <div id="featuredListingControls" hidden>
+            <button type="button" data-carousel-pause aria-controls="topListingsGrid" class="rounded-full border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-950">Pause</button>
+            <button type="button" data-carousel-next aria-controls="topListingsGrid" class="rounded-full border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-950">Next</button>
+          </div>
+          <a href="/boarding-houses" id="toggleVerifiedListings" class="text-sm font-semibold text-[var(--dormmap-primary)]">View all</a>
+        </div>
       </div>
 
-      <div id="topListingsGrid" class="mt-5 grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+      <div id="featuredViewport" class="mt-5" role="region" aria-labelledby="topVerifiedHeading">
+        <div id="topListingsGrid">
         <article class="overflow-hidden rounded-[28px] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.08)] flex flex-col justify-between">
           <div>
             <div class="h-56 w-full bg-slate-200 animate-pulse"></div>
@@ -559,6 +577,7 @@
             <div class="h-11 w-full bg-slate-200 rounded-full animate-pulse"></div>
           </div>
         </article>
+        </div>
       </div>
     </section>
 
@@ -979,136 +998,87 @@
     }
 
     const toggleVerifiedListings = document.getElementById('toggleVerifiedListings');
+    const featuredTrack = document.getElementById('topListingsGrid');
+    const featuredCarousel = window.DormMapFeaturedCarousel(
+      document.getElementById('featuredViewport'), featuredTrack, document.getElementById('featuredListingControls')
+    );
+    featuredTrack.addEventListener('click', event => {
+      const details = event.target.closest('[data-featured-details]');
+      if (details) window.openPropertyDetailModal(details.closest('[data-featured-id]').dataset.featuredId);
+    });
 
     window.renderTopVerifiedListings = function(houses, featuredIds = []) {
-      const container = document.getElementById('topListingsGrid');
-      if (!container) return;
+      const ordered = [...houses].sort((first, second) => (Date.parse(second.createdAt) || 0) - (Date.parse(first.createdAt) || 0));
+      const verified = new Map(ordered.filter(house => house.registrationStatus === 'registered').map(house => [String(house.id), house]));
+      const ids = [...new Set([...featuredIds.slice(0, 3).map(String), ...verified.keys()])].filter(id => verified.has(id));
+      toggleVerifiedListings.hidden = !ids.length;
+      const html = ids.map(id => {
+        const house = verified.get(id);
+        const bhName = listingTitle(house);
+        const address = house.barangay ? ('Barangay ' + house.barangay) : (house.boardingHouseAddress || 'Bongabong, Oriental Mindoro');
+        const rooms = (house.roomsAvailable ?? 0) + ' available rooms';
+        const photoMarkup = listingPhotoMarkup(house, 'h-56 w-full object-cover select-none');
 
-      const validHouses = (houses || []).filter(house => house.registrationStatus === 'registered')
-        .sort((first, second) => (Date.parse(second.createdAt) || 0) - (Date.parse(first.createdAt) || 0));
-      const validById = new Map(validHouses.map(house => [String(house.id), house]));
-      const featuredHouses = [...new Set((featuredIds || []).map(String))]
-        .map(id => validById.get(id)).filter(Boolean).slice(0, 3);
-      for (const house of validHouses) {
-        if (featuredHouses.length === 3) break;
-        if (!featuredHouses.some(featured => String(featured.id) === String(house.id))) featuredHouses.push(house);
-      }
-      toggleVerifiedListings.hidden = validHouses.length === 0;
-      let html = '';
+        const priceText = (() => {
+          const min = Number(house.rentalPriceMin);
+          const max = Number(house.rentalPriceMax);
+          if (min > 0 && max > 0 && min !== max) return `₱${min.toLocaleString()} – ₱${max.toLocaleString()}`;
+          if (min > 0) return `₱${min.toLocaleString()}`;
+          if (max > 0) return `₱${max.toLocaleString()}`;
+          return 'Contact for price';
+        })();
 
-      const count = Math.min(3, featuredHouses.length);
-      for (let i = 0; i < count; i++) {
-        const house = featuredHouses[i];
-        if (house) {
-          const bhName = listingTitle(house);
-          const address = house.barangay ? ('Barangay ' + house.barangay) : (house.boardingHouseAddress || 'Bongabong, Oriental Mindoro');
-          const rooms = (house.roomsAvailable ?? 0) + ' available rooms';
-          const photoMarkup = listingPhotoMarkup(house, 'h-56 w-full object-cover select-none');
-
-          const priceText = (() => {
-            const min = Number(house.rentalPriceMin);
-            const max = Number(house.rentalPriceMax);
-            if (min > 0 && max > 0 && min !== max) return `₱${min.toLocaleString()} – ₱${max.toLocaleString()}`;
-            if (min > 0) return `₱${min.toLocaleString()}`;
-            if (max > 0) return `₱${max.toLocaleString()}`;
-            return 'Contact for price';
-          })();
-
-          let imgMarkup = '';
-          if (photoMarkup) {
-            imgMarkup = `
-              ${photoMarkup}
-              <div data-photo-placeholder class="h-56 w-full bg-slate-100 flex-col items-center justify-center text-slate-400 gap-2" style="display:none;">
-                <svg class="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-                <span class="text-xs font-semibold text-slate-400">Photo Unavailable</span>
-              </div>
-            `;
-          } else {
-            imgMarkup = `
-              <div class="h-56 w-full bg-slate-100 flex flex-col items-center justify-center text-slate-400 gap-2">
-                <svg class="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-                <span class="text-xs font-semibold text-slate-400">No Photo Uploaded</span>
-              </div>
-            `;
-          }
-
-          const houseDistBadge = `<span class="listing-dist-badge rounded-full bg-slate-100 px-3 py-1 text-slate-500" data-lat="${house.latitude || ''}" data-lng="${house.longitude || ''}" data-dist-el="true">📍 Getting distance...</span>`;
-
-          html += `
-            <article class="overflow-hidden rounded-[28px] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.08)] transition hover:-translate-y-1 flex flex-col justify-between">
-              <div>
-                <div class="relative bg-slate-100 overflow-hidden">
-                  ${imgMarkup}
-                  <span class="absolute left-4 top-4 rounded-full bg-white/95 backdrop-blur-sm px-3 py-1 text-xs font-bold text-[var(--dormmap-primary)] shadow-sm">✓ Verified</span>
-                </div>
-                <div class="p-5">
-                  <div class="flex items-start justify-between gap-4">
-                    <div class="min-w-0">
-                      <h3 class="text-lg font-bold text-slate-950 truncate">${escapeHtml(bhName)}</h3>
-                      <p class="mt-1 text-sm text-slate-500 truncate">${escapeHtml(address)}</p>
-                    </div>
-                    <div class="text-right flex-shrink-0">
-                      <p class="text-xs font-semibold text-slate-500">Monthly</p>
-                      <p class="text-lg font-bold text-[var(--dormmap-primary)]">${priceText}</p>
-                    </div>
-                  </div>
-                  <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-slate-600">
-                    <span class="rounded-full bg-slate-100 px-3 py-1">${rooms}</span>
-                    ${houseDistBadge}
-                  </div>
-                </div>
-              </div>
-              <div class="p-5 pt-0">
-                <button type="button" onclick="openPropertyDetailModal('${house.id}')" class="inline-flex w-full items-center justify-center rounded-full px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 cursor-pointer shadow-sm" style="background: var(--dormmap-primary);">View Details</button>
-              </div>
-            </article>
+        let imgMarkup = '';
+        if (photoMarkup) {
+          imgMarkup = `
+            ${photoMarkup}
+            <div data-photo-placeholder class="h-56 w-full bg-slate-100 flex-col items-center justify-center text-slate-400 gap-2" style="display:none;">
+              <svg class="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+              <span class="text-xs font-semibold text-slate-400">Photo Unavailable</span>
+            </div>
           `;
         } else {
-          // 3rd slot placeholder (identical dimensions, classes, and structure!)
-          html += `
-            <article class="overflow-hidden rounded-[28px] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.08)] transition hover:-translate-y-1 flex flex-col justify-between border border-dashed border-slate-200">
-              <div>
-                <div class="relative bg-slate-50 overflow-hidden border-b border-dashed border-slate-200">
-                  <div class="h-56 w-full flex flex-col items-center justify-center text-slate-400 gap-2 p-4 text-center">
-                    <div class="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-400">
-                      <svg class="w-6 h-6 stroke-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                    </div>
-                    <div>
-                      <p class="text-xs font-bold text-slate-600">Listing Slot Available</p>
-                      <p class="text-[11px] text-slate-400 mt-0.5">Municipal BPLO Verification in progress</p>
-                    </div>
-                  </div>
-                  <span class="absolute left-4 top-4 rounded-full bg-slate-200/90 backdrop-blur-sm px-3 py-1 text-xs font-bold text-slate-600">Pending Listing</span>
-                </div>
-                <div class="p-5">
-                  <div class="flex items-start justify-between gap-4">
-                    <div>
-                      <h3 class="text-lg font-bold text-slate-700">Awaiting Registration</h3>
-                      <p class="mt-1 text-sm text-slate-400">Bongabong, Oriental Mindoro</p>
-                    </div>
-                    <div class="text-right">
-                      <p class="text-xs font-semibold text-slate-400">Monthly</p>
-                      <p class="text-base font-bold text-slate-500">Open Slot</p>
-                    </div>
-                  </div>
-                  <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-slate-500">
-                    <span class="rounded-full bg-slate-100 px-3 py-1">Accredited Only</span>
-                    <span class="rounded-full bg-slate-100 px-3 py-1">Safe Housing</span>
-                    <span class="rounded-full bg-slate-100 px-3 py-1">BPLO Zone</span>
-                  </div>
-                </div>
-              </div>
-              <div class="p-5 pt-0">
-                <button type="button" onclick="window.openDormmapAuth('register', 'boarding_house_owner')" class="inline-flex w-full items-center justify-center rounded-full px-4 py-3 text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 transition cursor-pointer">Register Your Boarding House</button>
-              </div>
-            </article>
+          imgMarkup = `
+            <div class="h-56 w-full bg-slate-100 flex flex-col items-center justify-center text-slate-400 gap-2">
+              <svg class="w-10 h-10 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+              <span class="text-xs font-semibold text-slate-400">No Photo Uploaded</span>
+            </div>
           `;
         }
-      }
 
-      container.innerHTML = html;
-      // After render, compute GPS distances for all listing cards
-      setTimeout(() => window._updateListingDistanceBadges?.(), 200);
+        const houseDistBadge = `<span class="listing-dist-badge rounded-full bg-slate-100 px-3 py-1 text-slate-500" data-lat="${house.latitude || ''}" data-lng="${house.longitude || ''}" data-dist-el="true">📍 Getting distance...</span>`;
+
+        return `
+          <article data-featured-id="${escapeHtml(id)}" class="overflow-hidden rounded-[28px] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.08)] transition hover:-translate-y-1 flex flex-col justify-between">
+            <div>
+              <div class="relative bg-slate-100 overflow-hidden">
+                ${imgMarkup}
+                <span class="absolute left-4 top-4 rounded-full bg-white/95 backdrop-blur-sm px-3 py-1 text-xs font-bold text-[var(--dormmap-primary)] shadow-sm">✓ Verified</span>
+              </div>
+              <div class="p-5">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0">
+                    <h3 class="text-lg font-bold text-slate-950 truncate">${escapeHtml(bhName)}</h3>
+                    <p class="mt-1 text-sm text-slate-500 truncate">${escapeHtml(address)}</p>
+                  </div>
+                  <div class="text-right flex-shrink-0">
+                    <p class="text-xs font-semibold text-slate-500">Monthly</p>
+                    <p class="text-lg font-bold text-[var(--dormmap-primary)]">${priceText}</p>
+                  </div>
+                </div>
+                <div class="mt-4 flex flex-wrap gap-2 text-xs font-semibold text-slate-600">
+                  <span class="rounded-full bg-slate-100 px-3 py-1">${rooms}</span>
+                  ${houseDistBadge}
+                </div>
+              </div>
+            </div>
+            <div class="p-5 pt-0">
+              <button type="button" data-featured-details class="inline-flex w-full items-center justify-center rounded-full px-4 py-3 text-sm font-semibold text-white transition hover:opacity-90 cursor-pointer shadow-sm" style="background: var(--dormmap-primary);">View Details</button>
+            </div>
+          </article>
+        `;
+      }).join('') || '<p class="py-4 text-sm text-slate-600">No verified boarding houses to display yet.</p>';
+      if (featuredCarousel.render(html)) window._updateListingDistanceBadges?.();
     };
 
     window.closePropertyDetailModal = function() {
@@ -1227,6 +1197,7 @@
       directionRequest = request;
       const map = window.map;
       const showStatus = message => showLandingMapStatus(map, message);
+      if (!map) return showStatus('The map is unavailable. Try again later.');
       if (!window.dormMapIsExpanded(map)) {
         document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
@@ -1291,14 +1262,14 @@
       mobileMenu.classList.toggle('hidden');
     });
 
-    const map = L.map('landingMap', { scrollWheelZoom: false }).setView([12.7192, 121.4719], 14);
+    const map = window.L ? L.map('landingMap', { scrollWheelZoom: false }).setView([12.7192, 121.4719], 14) : null;
     window.map = map;
 
-    dormMapFullMap(L, map, L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    if (map) dormMapFullMap(L, map, L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map));
-
+    else showLandingMapStatus(null, 'The map is unavailable. You can still browse and search listings.');
 
     const boardingHouseList = document.getElementById('boardingHouseList');
     const listingCount = document.getElementById('listingCount');
@@ -1460,6 +1431,7 @@
     }
 
     const renderBoardingHouseMarkers = (houses, preservePopup = true) => {
+      if (!map) return;
       const hadPins = window.landingMapMarkers.length > 0;
       const openListingId = window.landingMapMarkers.find(marker => marker.isPopupOpen())?.options.listingId;
       clearLandingMapMarkers();
@@ -1503,7 +1475,7 @@
       if (focusMap) selectedListingId = null;
       renderBoardingHouseMarkers(houses, !focusMap);
       if (selectedListingId === null) renderSearchResults(houses);
-      if (!focusMap) return houses;
+      if (!focusMap || !map) return houses;
       map.stop();
       window.institutionMarker?.remove();
       window.institutionMarker = null;
@@ -1577,7 +1549,7 @@
         window.institutionMarker = null;
       }
 
-      map.fitBounds(municipalityBounds);
+      map?.fitBounds(municipalityBounds);
 
       // 2. Restore all pins on map and default empty state in live listings panel
       if (window.allBoardingHousesCache) {
@@ -1621,14 +1593,15 @@
           const key = element.dataset.liveStat;
           element.textContent = Number(data.stats[key]).toLocaleString();
         }
+        renderTopVerifiedListings(data.listings, data.featuredListingIds);
         if (activeCriteria) {
           const matches = displaySearch(firstSnapshot);
           searchStatus.textContent = `${matches.length} matching listing(s)${searchScope}. ${searchWarning}`;
         } else {
-          renderBoardingHouseMarkers(data.listings);
+          if (map) renderBoardingHouseMarkers(data.listings);
+          else renderSearchResults(data.listings);
           searchStatus.textContent = `${data.listings.length} listed boarding house(s). Select a nearby place or barangay to explore.`;
         }
-        renderTopVerifiedListings(data.listings, data.featuredListingIds);
         const params = new URLSearchParams(window.location.search);
         const requestedListing = params.get('listing');
         if (firstSnapshot && params.has('pin')) {
@@ -1666,9 +1639,10 @@
     }, 30000);
     document.addEventListener('visibilitychange', scheduleLanding);
 
-    setTimeout(() => map.invalidateSize(), 250);
-    window.addEventListener('resize', () => map.invalidateSize());
+    setTimeout(() => map?.invalidateSize(), 250);
+    window.addEventListener('resize', () => map?.invalidateSize());
 
+    if (useLocationButton) useLocationButton.disabled = !map;
     useLocationButton?.addEventListener('click', async () => {
       const mapSection = document.getElementById('map');
       const status = document.getElementById('landingLocationStatus');
@@ -1686,7 +1660,7 @@
       }
     });
 
-    lucide.createIcons();
+    window.lucide?.createIcons();
   </script>
   {{> dormigoWidget }}
 </body>

@@ -70,7 +70,6 @@ router.delete('/api/rooms/:id', controller.deleteRoom);
 
 // Tenant Management
 router.get('/api/tenants', controller.getTenants);
-router.post('/api/tenants', controller.createTenant);
 router.post('/api/tenants/bulk-archive', controller.archiveTenants);
 router.get('/api/walk-in-accounts', controller.listWalkInAccounts);
 router.post('/api/walk-in-accounts', paymentProof('reservationProof'), controller.createWalkInAccount);

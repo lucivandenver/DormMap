@@ -275,8 +275,21 @@ sa halip na gumamit ng temporary fallback. Enabled ito sa paid blueprint.
   `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, and `GMAIL_OAUTH_REFRESH_TOKEN`
   with the `gmail.send` scope. The mailbox defaults to `bplobongabongmunicipality@gmail.com`.
   Set `GMAIL_OAUTH_SENDER` if the refresh token belongs to a different mailbox.
-- Gmail SMTP fallback for account verification: set `GMAIL_USER`, `GMAIL_PASS` gamit ang Gmail App Password, at
-  `EMAIL_FROM`. Hindi ito ang normal Gmail password.
+- SMTP fallback for verification and password reset: where outbound SMTP is allowed,
+  set `GMAIL_USER` and `GMAIL_PASS` (a Gmail App Password), or set
+  `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USER`, and `EMAIL_PASS` for another SMTP provider.
+  Set `EMAIL_FROM` only to a sender the provider authorizes. Gmail API takes priority
+  when all three Gmail OAuth credentials are configured.
+- If Forgot Password says email is temporarily unavailable, check the Render logs
+  without sharing credentials. `MAIL_TRANSPORT_UNCONFIGURED` means the deployment
+  needs the Gmail OAuth credentials or a working SMTP configuration.
+  `APP_BASE_URL_UNCONFIGURED` and `APP_BASE_URL_HTTPS_REQUIRED` mean set
+  `APP_BASE_URL=https://YOUR-SERVICE.onrender.com`. `GMAIL_OAUTH_INVALID_GRANT`
+  means issue a fresh refresh token for the configured OAuth client and mailbox.
+  For Gmail send errors, check that Gmail API is enabled, the token has the
+  `gmail.send` scope, and the sender matches the authorized mailbox. After saving
+  the environment variables and redeploying, request one reset link for a test
+  account you control and verify that the link works once.
 - PayMongo: set valid provider keys at `PAYMONGO_WEBHOOK_SECRET_KEY`; webhook URL:
   `https://YOUR-SERVICE.onrender.com/api/payments/paymongo/webhook`.
   Kung gagamitin, itama rin ang `PAYMENT_SUCCESS_URL` / `PAYMENT_FAILURE_URL` sa

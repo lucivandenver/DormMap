@@ -36,7 +36,6 @@ import { randomBytes, createHash } from "node:crypto";
 import { Op } from "sequelize";
 import { User, sequelize } from "../models/userModel.js";
 import { storeRegistrationPhotos } from '../services/propertyPhotoService.js';
-import nodemailer from "nodemailer";
 
 const roleLabels = {
   super_admin: "Super Admin",
@@ -149,37 +148,12 @@ export const normalizeAccountType = (type) => {
   return type;
 };
 
-const createTransporter = () => {
-  const user = (process.env.GMAIL_USER || process.env.EMAIL_USER || '').trim();
-  const pass = (process.env.GMAIL_PASS || process.env.EMAIL_PASS || '').trim().replace(/\s+/g, '');
-
-  if (user) {
-    return nodemailer.createTransport({
-      service: 'gmail',
-      connectionTimeout: 10000,
-      greetingTimeout: 10000,
-      socketTimeout: 15000,
-      auth: { user, pass }
-    });
-  }
-
-  return nodemailer.createTransport({
-    host: process.env.EMAIL_HOST || 'smtp.gmail.com',
-    port: Number(process.env.EMAIL_PORT) || 587,
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
-    secure: process.env.EMAIL_SECURE === 'true',
-    auth: { user: user || 'no-reply@example.com', pass: pass || 'password' }
-  });
-};
-
 const sendVerificationEmail = async (email, token) => {
-  const send = passwordResetDelivery() || (message => createTransporter().sendMail(message));
+  const send = passwordResetDelivery();
+  if (!send) return;
   const verifyUrl = new URL('/verify-email', applicationBaseUrl());
   verifyUrl.searchParams.set('token', token);
   await send({
-    from: process.env.EMAIL_FROM || 'DorMap <no-reply@example.com>',
     to: email,
     subject: '✅ Verify your DormMap Account',
     html: `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f1f5f9;font-family:Arial,sans-serif">
@@ -249,8 +223,8 @@ export const registerPage = (req, res) => {
 };
 const resetTokenHash = token => createHash('sha256').update(token).digest('hex');
 const resetLifetime = 15 * 60 * 1000;
-const applicationBaseUrl = () => process.env.APP_BASE_URL || process.env.APP_URL || process.env.RENDER_EXTERNAL_URL ||
-  (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000');
+const applicationBaseUrl = () => process.env.APP_BASE_URL?.trim() || process.env.APP_URL?.trim() ||
+  process.env.RENDER_EXTERNAL_URL?.trim() || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:3000');
 
 export const forgotPasswordPage = (req, res) => res.render('forgotpassword', {
   title: 'Forgot Password', error: '', success: ''
@@ -266,13 +240,20 @@ export const sendPasswordResetLink = async (req, res) => {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return reply(400, 'Enter your registered email address.');
   }
-  const deliver = passwordResetDelivery();
-  const base = applicationBaseUrl();
-  if (!deliver || !base) return reply(503, 'Password reset email is temporarily unavailable. Please try again later.');
+  const unavailable = 'Password reset email is temporarily unavailable. Please try again later.';
   const success = 'If the address is registered, a password reset link will arrive in your inbox. Check your spam folder too.';
   try {
+    const deliver = passwordResetDelivery();
+    const base = applicationBaseUrl();
+    if (!deliver || !base) {
+      console.warn('[Password reset configuration]', !deliver ? 'MAIL_TRANSPORT_UNCONFIGURED' : 'APP_BASE_URL_UNCONFIGURED');
+      return reply(503, unavailable);
+    }
     const resetUrl = new URL('/reset-password', base);
-    if (process.env.NODE_ENV === 'production' && resetUrl.protocol !== 'https:') throw new Error('Password reset requires an HTTPS application URL.');
+    if (process.env.NODE_ENV === 'production' && resetUrl.protocol !== 'https:') {
+      console.warn('[Password reset configuration] APP_BASE_URL_HTTPS_REQUIRED');
+      return reply(503, unavailable);
+    }
     const user = await User.findOne({
       attributes: ['id', 'email'],
       where: { isArchived: false, [Op.and]: sequelize.where(sequelize.fn('LOWER', sequelize.col('email')), email) }
@@ -307,7 +288,7 @@ export const sendPasswordResetLink = async (req, res) => {
     return reply(200, '', success);
   } catch (error) {
     console.error('[Password reset request]', error.code || error.name);
-    return reply(503, 'Password reset is temporarily unavailable. Please try again later.');
+    return reply(503, unavailable);
   }
 };
 

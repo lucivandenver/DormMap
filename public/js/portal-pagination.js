@@ -1,5 +1,5 @@
 (() => {
-  const pageSize = 5;
+  const defaultPageSize = 5;
   const lists = new Map();
   const serverLists = new WeakMap();
 
@@ -28,6 +28,8 @@
 
   function attach(list) {
     if (lists.has(list) || list.closest('.dormmap-print-sheet')) return;
+    const requestedSize = Number(list.dataset.pageSize);
+    const pageSize = Number.isSafeInteger(requestedSize) && requestedSize > 0 ? requestedSize : defaultPageSize;
     const widget = controls(list.closest('table') || list);
     let page = list.hasAttribute('data-page-last') ? Infinity : 1;
     let lastPage = 1;
