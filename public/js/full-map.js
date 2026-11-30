@@ -175,7 +175,8 @@
         for (const house of houses) {
           const card = window.dormMapListingPopup(house, {
             onDetails: () => listings.onDetails(house),
-            onDirections: () => listings.onDirections(house)
+            onDirections: () => listings.onDirections(house),
+            onInquire: listings.onInquire ? () => listings.onInquire(house) : undefined
           });
           card.classList.add('dormmap-map-listing-card');
           const focus = document.createElement('button');

@@ -1,5 +1,6 @@
 import { branchNumbers, orderBranches } from './propertyBranchesService.js';
 import { GALLERY_CATEGORIES } from './propertyPhotoService.js';
+import { activeTenantApplicationStatuses } from './tenantApplicationService.js';
 import { Op, fn, col } from 'sequelize';
 import { User } from '../models/userModel.js';
 import { BoardingHouse, OwnerRoom, OwnerTenant, OwnerGallery, BoardingHouseReview } from '../models/ownerModels.js';
@@ -93,6 +94,8 @@ export async function listTenantDorms(tenantId, query = {}, { includeUnregistere
   const savedKeys = new Set(saved.map(item => item.listingKey));
   const listings = [];
   for (const owner of owners) {
+    const ownerApplications = applications.filter(application => application.ownerId === owner.id);
+    const activeApplications = ownerApplications.filter(application => activeTenantApplicationStatuses.includes(application.status));
     const ownedHouses = orderBranches(houses.filter(house => house.ownerId === owner.id));
     if (!ownedHouses.length && !owner.boardingHouseName) continue;
     const properties = ownedHouses.length ? ownedHouses : [null];
@@ -134,8 +137,10 @@ export async function listTenantDorms(tenantId, query = {}, { includeUnregistere
       const rating = ratingsByHouse.get(Number(house?.id)) || { ratingAverage: 0, ratingCount: 0 };
       const available = houseRooms.filter(room => room.status === 'available' && Number(room.availableSlots) > 0);
       const prices = (available.length ? available : houseRooms).map(room => price(room.rentalPrice)).filter(value => value !== null);
-      const app = applications.find(item => item.ownerId === owner.id &&
-        (house ? item.boardingHouseId === house.id || (!item.boardingHouseId && item.boardingHouseName === name) : item.boardingHouseName === name));
+      const isForBranch = application => house && application.boardingHouseId
+        ? application.boardingHouseId === house.id
+        : application.boardingHouseName === name;
+      const app = activeApplications.find(isForBranch) || ownerApplications.find(isForBranch);
       const roomInventory = houseRooms.map(room => {
         const active = occupants.filter(tenant => tenant.ownerId === owner.id && tenant.roomId === room.id);
         return { id: room.id, roomNumber: room.roomNumber, floor: room.floor, roomType: room.roomType, rentalBasis: room.rentalBasis, rentalPrice: Number(room.rentalPrice), capacity: room.capacity, bedCount: room.bedCount, occupiedPeople: active.reduce((sum, tenant) => sum + Number(tenant.occupantCount || 1), 0), occupiedBeds: room.rentalBasis === 'bed' ? active.length : null, unavailableReported: room.reservedSlots, reservedForTenants: room.reservationSlots, availableSlots: room.status === 'available' ? Number(room.availableSlots) : 0, status: room.status, genderPref: room.genderPref, furnished: room.furnished, aircon: room.aircon };
@@ -185,6 +190,7 @@ export async function listTenantDorms(tenantId, query = {}, { includeUnregistere
         rentalPriceMax: prices.length ? Math.max(...prices) : price(owner.rentalPriceMax),
         availableRooms: roomInventory.filter(room => room.availableSlots > 0),
         application: app ? { id: app.id, status: app.status, requestedRoomType: app.requestedRoomType, hasReservation: Boolean(app.reservationRoomId) } : null,
+        hasActiveApplicationWithOwner: activeApplications.length > 0,
         isSaved: savedKeys.has(key),
       });
     }

@@ -1,6 +1,6 @@
 import { sequelize } from '../models/db.js';
 import { ownerPaymentConfig } from '../services/ownerPaymentConfig.js';
-import { rentBillPaid, rentBillRemaining, rentBillOutstanding, confirmedRentAmount } from '../services/paymentAmounts.js';
+import { rentBillPaid, rentBillRemaining, rentBillOutstanding } from '../services/paymentAmounts.js';
 import { manilaToday, submitAdvanceRent, submitRentPayment } from '../services/manualPaymentService.js';
 import { createTenantApplication, closeDuplicatePendingApplications, findApplicationProperty, registrationApplicationDetails } from '../services/tenantApplicationService.js';
 import { reservationFields, reservationRequested, reservationTransaction, storeReservationProof } from '../services/tenantReservationService.js';
@@ -163,7 +163,7 @@ export const overview = async (req, res, next) => {
       const d = new Date(today.getFullYear(), today.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const label = d.toLocaleString('default', { month: 'short' });
-      const paid = payments.filter(p => p.status === 'paid' && p.month === key).reduce((s, p) => s + confirmedRentAmount(p), 0);
+      const paid = payments.filter(p => p.month === key).reduce((s, p) => s + rentBillPaid(p), 0);
       const pending = payments.filter(p => p.month === key).reduce((s, p) => s + rentBillOutstanding(p), 0);
       months.push({ label, paid, pending, month: key });
     }

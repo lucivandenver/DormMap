@@ -4,7 +4,7 @@ import { TenantApplication } from '../models/tenantModels.js';
 import { BoardingHouse, OwnerRoom, OwnerInquiry, OwnerMessage, OwnerNotification } from '../models/ownerModels.js';
 import { reservationFields, reservationRequested, storeReservationProof } from './tenantReservationService.js';
 
-const activeStatuses = ['confirmed', 'accepted_by_owner', 'pending_owner'];
+export const activeTenantApplicationStatuses = ['confirmed', 'accepted_by_owner', 'pending_owner'];
 
 export async function findApplicationProperty(selection, options = {}) {
   const owners = { accountType: 'boarding_house_owner', isArchived: false, isSuspended: false,
@@ -89,10 +89,10 @@ export async function createTenantApplication(values, { legacy = false, transact
     await User.findByPk(values.tenantId, { transaction, lock: transaction.LOCK.UPDATE });
     const applications = await TenantApplication.findAll({
       where: { tenantId: values.tenantId, ownerId: values.ownerId,
-        ...(legacy ? {} : { status: { [Op.in]: activeStatuses } }) },
+        ...(legacy ? {} : { status: { [Op.in]: activeTenantApplicationStatuses } }) },
       transaction, order: [['id', 'ASC']]
     });
-    const existing = activeStatuses.map(status => applications.find(app => app.status === status)).find(Boolean) || applications[0];
+    const existing = activeTenantApplicationStatuses.map(status => applications.find(app => app.status === status)).find(Boolean) || applications[0];
     if (existing) return { application: existing, created: false };
     const application = await TenantApplication.create(values, { transaction });
     return { application, created: true };
@@ -103,7 +103,7 @@ export async function createTenantApplication(values, { legacy = false, transact
 export async function closeDuplicatePendingApplications(applications) {
   const groups = new Map();
   for (const app of applications) {
-    if (!activeStatuses.includes(app.status)) continue;
+    if (!activeTenantApplicationStatuses.includes(app.status)) continue;
     const key = `${app.ownerId}:${app.tenantId}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(app);
@@ -111,7 +111,7 @@ export async function closeDuplicatePendingApplications(applications) {
   const closed = new Set();
   for (const group of groups.values()) {
     if (group.length < 2) continue;
-    group.sort((a, b) => activeStatuses.indexOf(a.status) - activeStatuses.indexOf(b.status) || a.id - b.id);
+    group.sort((a, b) => activeTenantApplicationStatuses.indexOf(a.status) - activeTenantApplicationStatuses.indexOf(b.status) || a.id - b.id);
     for (const app of group.slice(1)) {
       if (app.status !== 'pending_owner') continue;
       await TenantApplication.update({ status: 'duplicate_closed' }, {

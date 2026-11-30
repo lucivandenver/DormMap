@@ -3,6 +3,7 @@
 <script src="/js/report-print.js?v=2"></script>
 <link rel="stylesheet" href="/css/report-analytics.css?v=2">
 <script src="/js/report-analytics.js?v=2"></script>
+<script src="/js/rent-payment-history.js"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -716,6 +717,10 @@
           <h3 id="paymentReviewTitle" class="text-xl font-bold">Review payment</h3>
           <p id="paymentReviewSummary" class="rounded-xl bg-slate-50 p-3 text-sm"></p>
           <dl id="paymentReviewDetails" class="grid grid-cols-2 gap-3 text-sm"></dl>
+          <section id="paymentReviewHistory" hidden class="rounded-xl bg-slate-50 p-3 text-sm">
+            <h4 class="mb-2 font-semibold">Confirmed payments</h4>
+            <ul id="paymentReviewInstallments"></ul>
+          </section>
           <div id="paymentReviewProofPanel" hidden class="space-y-2">
             <p class="text-sm font-semibold">Proof of payment</p>
             <img id="paymentReviewProofImage" alt="Tenant’s proof of payment" class="mx-auto max-h-72 max-w-full rounded-xl border border-slate-200 object-contain">
@@ -739,12 +744,14 @@
             <label class="block text-sm font-semibold"><span data-review-date-label>Confirmation date</span>
               <input name="confirmedDate" type="date" required class="mt-1 block w-full rounded-xl border border-slate-200 p-2">
             </label>
-            <label class="block text-sm font-semibold" data-review-reference hidden>Transaction reference number
-              <input name="reference" maxlength="100" class="mt-1 block w-full rounded-xl border border-slate-200 p-2">
-            </label>
+            <div data-review-reference hidden>
+              <label class="block text-sm font-semibold">Transaction reference number
+                <input name="reference" maxlength="100" disabled class="mt-1 block w-full rounded-xl border border-slate-200 p-2">
+              </label>
+            </div>
             <label class="block text-sm font-semibold" data-review-amount>Actual amount received (₱)
               <input type="number" name="amountPaid" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" required class="mt-1 block w-full rounded-xl border border-slate-200 p-2">
-              <span class="mt-1 block text-xs font-normal text-slate-600">Confirming closes the invoice and records this amount as income.</span>
+              <span class="mt-1 block text-xs font-normal text-slate-600">Confirming adds this amount to the invoice. Any remaining balance stays open.</span>
             </label>
             <label class="block text-sm font-semibold"><span data-review-notes-label>Notes (optional)</span>
               <textarea name="notes" rows="3" maxlength="2000" class="mt-1 block w-full rounded-xl border border-slate-200 p-2" placeholder="Add a message for the tenant"></textarea>
@@ -3473,8 +3480,10 @@
     paymentReview.elements.method.value = bill.submittedMethod || bill.method || 'Cash';
     paymentReview.elements.confirmedDate.value = ownerPaymentToday;
     paymentReview.elements.confirmedDate.max = ownerPaymentToday;
-    paymentReview.elements.reference.value = bill.submittedReference || bill.reference || '';
+    const reference = bill.submittedMethod ? bill.submittedReference : bill.reference;
+    paymentReview.elements.reference.value = reference || '';
     paymentReview.elements.amountPaid.value = bill.submittedAmount ?? bill.remainingAmount;
+    paymentReview.elements.amountPaid.max = bill.isAdvance || bill.confirmedAmount > 0 ? bill.remainingAmount : '99999999.99';
     updatePaymentReviewDecision();
 
     const awaitingReview = bill.status === 'pending' && bill.submittedMethod && bill.reviewStatus !== 'declined';
@@ -3485,16 +3494,17 @@
 
     const state = bill.status === 'paid' ? 'Confirmed'
       : bill.reviewStatus === 'declined' ? 'Declined · Awaiting a new submission'
-      : bill.submittedMethod ? 'Submitted · Awaiting review' : 'Awaiting tenant submission';
+      : bill.submittedMethod ? 'Submitted · Awaiting review'
+      : bill.confirmedAmount > 0 ? 'Partially paid · Awaiting next payment' : 'Awaiting tenant submission';
     document.getElementById('paymentReviewSummary').textContent =
       [bill.tenantName, bill.isAdvance ? 'Advance rent' : '', bill.month, `Rent due ${paymentAmountText(bill.totalAmount)}`, state].filter(Boolean).join(' · ');
     const details = [
       ['Payment method', bill.submittedMethod || bill.method],
       ['Tenant date paid', bill.submittedPaidDate],
       ['Reported amount paid', paymentAmountText(bill.submittedAmount)],
-      ['Confirmed amount received', paymentAmountText(bill.confirmedAmount)],
+      ['Total confirmed payments', paymentAmountText(bill.confirmedAmount)],
       ['Remaining balance', paymentAmountText(bill.remainingAmount)],
-      ['Reference number', bill.submittedReference || bill.reference],
+      ['Reference number', reference],
       ['Tenant notes', bill.submissionNotes],
       [bill.reviewStatus === 'declined' ? 'Declined on' : 'Confirmed on', bill.reviewDate || bill.paidDate],
       ['Owner notes', bill.reviewNotes]
@@ -3512,6 +3522,9 @@
       item.append(title, description);
       target.append(item);
     }
+
+    document.getElementById('paymentReviewHistory').hidden = !bill.installments?.length;
+    window.renderRentInstallments(document.getElementById('paymentReviewInstallments'), bill.installments);
 
     const panel = document.getElementById('paymentReviewProofPanel');
     const image = document.getElementById('paymentReviewProofImage');

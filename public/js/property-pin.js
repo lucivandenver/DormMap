@@ -120,7 +120,7 @@
     return link;
   };
 
-  window.dormMapListingPopup = (house, { onDetails, onDirections } = {}) => {
+  window.dormMapListingPopup = (house, { onDetails, onDirections, onInquire } = {}) => {
     const popup = document.createElement('article');
     popup.className = 'dormmap-listing-popup';
     const heading = document.createElement('div');
@@ -142,7 +142,7 @@
     actions.className = 'dormmap-listing-actions';
     const googleDirections = window.dormMapGoogleDirectionsLink(house);
     if (googleDirections) actions.append(googleDirections);
-    for (const [label, callback] of [['View Details', onDetails], ['Get Directions', onDirections]]) {
+    for (const [label, callback] of [['View Details', onDetails], ['Get Directions', onDirections], ['Inquire', onInquire]]) {
       if (!callback) continue;
       const button = document.createElement('button');
       button.type = 'button';

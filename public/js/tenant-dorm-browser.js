@@ -91,7 +91,7 @@
           <div class="flex gap-2 flex-wrap">
             ${item.branchGalleries?.some(branch => branch.photos.length) ? '<button type="button" data-action="photos" class="px-3 py-2 bg-slate-100 rounded-xl text-xs font-bold">View photos</button>' : ''}
             <button type="button" data-action="map" ${hasLocation(item) && typeof window.L !== 'undefined' ? '' : 'disabled'} class="px-3 py-2 bg-slate-100 rounded-xl text-xs font-bold">${!hasLocation(item) ? 'No map pin' : typeof window.L === 'undefined' ? 'Map unavailable' : 'Map'}</button>
-            <button type="button" data-action="${application ? 'message' : 'apply'}" class="flex-1 px-3 py-2 bg-emerald-950 text-white rounded-xl text-xs font-bold">${application ? 'Message owner' : 'Inquire & Apply'}</button>
+            <button type="button" data-action="inquire" class="flex-1 px-3 py-2 bg-emerald-950 text-white rounded-xl text-xs font-bold">Inquire</button>
             ${application && item.application.status === 'pending_owner' && !item.application.hasReservation && item.establishmentId && item.availableRooms?.length ? '<button type="button" data-action="reserve" class="px-3 py-2 rounded-xl border border-emerald-700 text-xs font-bold text-emerald-800">Request reservation</button>' : ''}
           </div>
         </div>
@@ -135,7 +135,7 @@
     dialog.showModal();
   }
 
-  function inquire(item, reservationOnly = false) { window.openInquiryModal(item, reservationOnly); }
+  function inquire(item) { window.openInquiryModal(item); }
 
   function renderMap(items) {
     const located = items.filter(hasLocation);
@@ -154,6 +154,7 @@
           markers.get(item.id)?.openPopup();
         },
         onDetails: showBranchGallery,
+        onInquire: inquire,
         onDirections: item => {
           window.open(`https://www.openstreetmap.org/directions?to=${Number(item.latitude)},${Number(item.longitude)}`, '_blank', 'noopener');
         }
@@ -173,16 +174,9 @@
     markers.clear();
     located.forEach(item => {
       const popup = window.dormMapListingPopup(item, {
-        onDetails: () => showBranchGallery(item)
+        onDetails: () => showBranchGallery(item),
+        onInquire: () => inquire(item)
       });
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = activeApplication(item) ? 'Message owner' : 'Inquire & Apply';
-      button.addEventListener('click', () => {
-        window.dormMapCloseExpanded(map);
-        activeApplication(item) ? window.openConversationWith(item.ownerId) : inquire(item);
-      });
-      popup.querySelector('.dormmap-listing-actions').append(button);
       const marker = window.L.marker([item.latitude, item.longitude], {
         icon: window.dormMapPropertyPin(window.L, item.registrationStatus === 'unregistered', item),
         title: title(item)
@@ -250,9 +244,8 @@
     if (!item) return;
     if (control.dataset.action === 'photos') showBranchGallery(item);
     if (control.dataset.action === 'save') toggleSave(item);
-    if (control.dataset.action === 'apply') inquire(item);
-    if (control.dataset.action === 'reserve') inquire(item, true);
-    if (control.dataset.action === 'message') window.openConversationWith(item.ownerId);
+    if (control.dataset.action === 'inquire') inquire(item);
+    if (control.dataset.action === 'reserve') window.openInquiryModal(item, true);
     if (control.dataset.action === 'map') {
       const marker = markers.get(item.id);
       if (marker && map) {

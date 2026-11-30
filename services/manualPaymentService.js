@@ -1,6 +1,6 @@
 import { hasRecordedRentReference } from './rentPaymentRecords.js';
 import { randomUUID } from 'node:crypto';
-import { positivePaymentAmount, rentBillRemaining } from './paymentAmounts.js';
+import { capsRentPaymentAtBalance, positivePaymentAmount, rentBillRemaining } from './paymentAmounts.js';
 import { User } from '../models/userModel.js';
 import { BarangayNotification } from '../models/adminModels.js';
 import { ownerPaymentConfig, usesPaymentQr } from './ownerPaymentConfig.js';
@@ -110,7 +110,7 @@ export async function submitRentPayment(user, id, fields, proof) {
     if (!ownerPaymentConfig(owner).methods.includes(method)) fail('Select a payment method accepted by your owner.');
     const date = validatePaidDate(fields.paidDate);
     const submittedAmount = fields.amountPaid === undefined ? rentBillRemaining(bill) : positivePaymentAmount(fields.amountPaid);
-    if (bill.isAdvance && submittedAmount > rentBillRemaining(bill)) fail('The reported amount cannot exceed rent remaining for this month.');
+    if (capsRentPaymentAtBalance(bill) && submittedAmount > rentBillRemaining(bill)) fail('The reported amount cannot exceed rent remaining for this month.');
     const qrPayment = usesPaymentQr(method);
     if (method === 'GCash' && (typeof fields.reference !== 'string' || !/^[0-9]{13}$/.test(fields.reference.trim()))) {
       fail('Enter the 13-digit GCash reference number.');
