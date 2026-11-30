@@ -15,7 +15,7 @@
   <script src="/js/portal-feedback.js?v=5"></script>
   <script src="/js/portal-updates.js?v=4" defer></script>
   <link rel="stylesheet" href="/css/portal-pagination.css">
-  <script src="/js/portal-pagination.js" defer></script>
+  <script src="/js/portal-pagination.js?v=2" defer></script>
 
   <link rel="stylesheet" href="/css/adaptive-navigation.css">
   <script src="/js/adaptive-navigation.js?v=2" defer></script>

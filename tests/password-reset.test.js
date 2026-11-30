@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import bcrypt from 'bcrypt';
+import nodemailer from 'nodemailer';
 import { createHash } from 'node:crypto';
 import { sendPasswordResetLink, handleResetPassword } from '../controllers/authController.js';
 import { User } from '../models/userModel.js';
@@ -71,4 +72,32 @@ test('password reset emails a public link, stores a digest, and consumes it only
   assert.equal(results.find(result => result.code === 200).body.redirect, '/login?passwordUpdated=1');
   assert.equal(digest, null);
   assert.equal(await bcrypt.compare(newPassword, password), true);
+});
+
+test('password reset uses the configured SMTP account whenever Gmail OAuth is absent', async t => {
+  for (const [name, value] of Object.entries({
+    GMAIL_OAUTH_CLIENT_ID: '', GMAIL_OAUTH_CLIENT_SECRET: '', GMAIL_OAUTH_REFRESH_TOKEN: '',
+    EMAIL_HOST: '', EMAIL_FROM: '', GMAIL_USER: 'reset@example.test', GMAIL_PASS: 'test app password',
+    APP_BASE_URL: 'https://dormmap.example'
+  })) {
+    const before = process.env[name];
+    process.env[name] = value;
+    t.after(() => { if (before === undefined) delete process.env[name]; else process.env[name] = before; });
+  }
+  const sendMail = t.mock.fn(async () => ({ messageId: 'smtp-test' }));
+  t.mock.method(nodemailer, 'createTransport', options => {
+    assert.equal(options.service, 'gmail');
+    assert.deepEqual(options.auth, { user: 'reset@example.test', pass: 'testapppassword' });
+    return { sendMail };
+  });
+  t.mock.method(User, 'findOne', async () => ({ id: 7, email: 'tenant@example.test' }));
+  t.mock.method(User, 'update', async () => [1]);
+  const response = jsonResponse();
+  await sendPasswordResetLink({ xhr: true, body: { email: 'tenant@example.test' } }, response);
+  assert.equal(response.code, 200);
+  assert.equal(sendMail.mock.callCount(), 1);
+  const [message] = sendMail.mock.calls[0].arguments;
+  assert.equal(message.from.address, 'reset@example.test');
+  assert.equal(message.to, 'tenant@example.test');
+  assert.match(message.text, /https:\/\/dormmap\.example\/reset-password\?token=[a-f0-9]{64}/);
 });

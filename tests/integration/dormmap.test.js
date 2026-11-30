@@ -413,11 +413,23 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const post = body => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const r = await request('/owner-dashboard/api/rooms', ownerCookie, post({ boardingHouseId: house.id, roomNumber: 'Shared', capacity: 2, availableSlots: 2, rentalPrice: 1800 }));
       assert.equal(r.status, 201, await r.clone().text()); const shared = (await r.json()).data;
-      const residents = await Promise.all(['One','Two'].map(fullName => request('/owner-dashboard/api/tenants', ownerCookie, post({ roomId: shared.id, fullName, monthlyRent: 1800 }))));
-      assert.ok(residents.every(response => response.status === 201));
-      const resident = (await residents[0].json()).data;
-      const full = await OwnerRoom.findByPk(shared.id); assert.equal(full.availableSlots, 0); assert.equal(full.status, 'occupied');
-      assert.equal((await request('/owner-dashboard/api/tenants', ownerCookie, post({ roomId: shared.id, fullName: 'Overbooking', monthlyRent: 1800 }))).status, 409);
+      const createWalkIn = fullName => request('/owner-dashboard/api/walk-in-accounts', ownerCookie, post({
+        roomId: shared.id, fullName, email: `${fullName.toLowerCase()}-${suffix}@example.test`,
+        mode: 'assign', temporaryPassword: 'Temporary-pass-1', monthlyRent: 1800
+      }));
+      assert.equal((await request('/owner-dashboard/api/tenants', ownerCookie, post({ roomId: shared.id, fullName: 'Legacy create' }))).status, 404);
+      const residents = await Promise.all(['One', 'Two'].map(async name => {
+        const response = await createWalkIn(name);
+        assert.equal(response.status, 201, await response.clone().text());
+        const { data } = await response.json();
+        ids.push(data.userId);
+        return data;
+      }));
+      const resident = await OwnerTenant.findByPk(residents[0].stayId);
+      const full = await OwnerRoom.findByPk(shared.id);
+      assert.equal(full.availableSlots, 0);
+      assert.equal(full.status, 'occupied');
+      assert.equal((await createWalkIn('Overbooking')).status, 409);
       const patch = body => ({ ...post(body), method: 'PATCH' });
       assert.equal((await request(`/owner-dashboard/api/rooms/${shared.id}`, ownerCookie, patch({ capacity: 1 }))).status, 422);
       const transferRoom = await saveRoom(owner.id, null, { boardingHouseId: house.id, roomNumber: 'Transfer', capacity: 1, rentalPrice: 1800 });
