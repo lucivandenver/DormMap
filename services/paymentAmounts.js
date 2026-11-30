@@ -27,6 +27,10 @@ export function rentBillOutstanding(bill) {
   return bill.isAdvance && rentBillPaid(bill) === 0 ? 0 : rentBillRemaining(bill);
 }
 
+export function capsRentPaymentAtBalance(bill) {
+  return bill.isAdvance || rentBillPaid(bill) > 0;
+}
+
 export function rentInstallment(bill, receipt) {
   const amountPaid = Math.round((rentBillPaid(bill) + receipt.amount) * 100) / 100;
   return {

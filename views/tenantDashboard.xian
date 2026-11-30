@@ -1,4 +1,5 @@
 {{> head}}
+<script src="/js/rent-payment-history.js"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -547,7 +548,8 @@
               </label>
             </div>
             <label class="block text-sm font-semibold">Amount paid (₱)
-              <input type="number" name="amountPaid" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" required class="mt-1 block w-full rounded-xl border border-slate-200 p-2">
+              <input type="number" name="amountPaid" inputmode="decimal" min="0.01" max="99999999.99" step="0.01" required aria-describedby="rentAmountHint" class="mt-1 block w-full rounded-xl border border-slate-200 p-2">
+              <span id="rentAmountHint" class="mt-1 block text-xs font-normal text-slate-600">Enter a partial amount or pay the remaining balance. Your owner reviews each payment before the balance updates.</span>
             </label>
             <label class="block text-sm font-semibold">Date paid
               <input type="date" name="paidDate" required class="mt-1 block w-full rounded-xl border border-slate-200 p-2">
@@ -1077,54 +1079,52 @@
   </div>
 
   <!-- Inquiry & Multi-Application Modal -->
-  <div id="inquiryModal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-    <div class="bg-white rounded-3xl max-w-lg w-full max-h-[92dvh] overflow-y-auto p-4 sm:p-6 space-y-4 border border-slate-100 shadow-2xl">
+  <dialog id="inquiryModal" aria-labelledby="inquiryHeading" class="m-auto max-h-[92dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-3xl border border-slate-100 bg-white p-4 shadow-2xl backdrop:bg-slate-900/60 sm:p-6">
+    <div class="space-y-4">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <div class="flex items-center gap-2.5">
           <div class="w-9 h-9 rounded-2xl bg-emerald-100 text-emerald-800 flex items-center justify-center text-base font-bold shadow-xs">🏡</div>
           <div>
-            <h3 class="font-black text-slate-900 text-sm">Submit Inquiry & Boarding House Application</h3>
+            <h3 id="inquiryHeading" class="font-black text-slate-900 text-sm">Inquire about this boarding house</h3>
             <p id="inquiryModalBHName" class="text-[11px] text-emerald-800 font-bold truncate">Boarding House</p>
           </div>
         </div>
-        <button onclick="closeInquiryModal()" class="text-slate-400 hover:text-slate-600 font-bold p-1">✕</button>
+        <button type="button" aria-label="Close inquiry" onclick="closeInquiryModal()" class="text-slate-400 hover:text-slate-600 font-bold p-1">✕</button>
       </div>
 
       <form id="inquiryForm" onsubmit="handleInquirySubmit(event)" class="space-y-3.5 text-xs">
-        <input type="hidden" id="inquiryOwnerId">
-        <input type="hidden" id="inquiryEstablishmentId">
-        <input type="hidden" id="inquiryBHName">
-
         <div class="p-3 bg-slate-50 rounded-2xl border border-slate-200/60 space-y-1.5">
           <div class="flex justify-between text-[11px]"><span class="text-slate-500 font-medium">Owner / Landlord:</span><span id="inquiryOwnerName" class="font-bold text-slate-800">—</span></div>
           <div class="flex justify-between text-[11px]"><span class="text-slate-500 font-medium">Location Address:</span><span id="inquiryLocation" class="font-bold text-slate-800">—</span></div>
           <div class="flex justify-between text-[11px]"><span class="text-slate-500 font-medium">Estimated Rent Range:</span><span id="inquiryPriceRange" class="font-bold text-emerald-800">—</span></div>
         </div>
 
-        <div>
-          <label for="inquiryRoomType" class="block font-bold text-slate-700 mb-1">Preferred room or bedspace</label>
-          <select id="inquiryRoomType" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 text-xs font-semibold bg-white text-slate-800">
-            <option value="">No preference</option>
-          </select>
-        </div>
-        {{> reservationFields}}
+        <fieldset id="inquiryApplicationFields" class="space-y-3.5">
+          <div>
+            <label for="inquiryRoomType" class="block font-bold text-slate-700 mb-1">Preferred room or bedspace</label>
+            <select id="inquiryRoomType" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 text-xs font-semibold bg-white text-slate-800">
+              <option value="">No preference</option>
+            </select>
+          </div>
+          {{> reservationFields}}
+        </fieldset>
         <p id="inquiryFormError" class="text-sm text-rose-800" role="alert" hidden></p>
 
         <div>
-          <label class="block font-bold text-slate-700 mb-1">Inquiry Message / Request to Landlord</label>
-          <textarea id="inquiryMessage" rows="3" placeholder="Kumusta po landlord! Magtatanong po sana ako kung may available pa po kayong room o bedspacer slot at kailan po pwedeng mag-move in..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 text-xs leading-relaxed"></textarea>
-          <p class="text-[10px] text-slate-400 mt-1">Magsisimula ito ng opisyal na pending inquiry at conversation thread sa may-ari.</p>
+          <label for="inquiryMessage" class="block font-bold text-slate-700 mb-1">Message to the owner</label>
+          <textarea id="inquiryMessage" rows="3" maxlength="3000" aria-describedby="inquiryHint" placeholder="Ask about availability, rent, or move-in dates…" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 text-xs leading-relaxed"></textarea>
+          <p id="inquiryHint" class="mt-1 text-xs text-slate-600"></p>
         </div>
 
         <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
           <button type="button" onclick="closeInquiryModal()" class="px-4 py-2.5 bg-slate-100 text-slate-600 rounded-xl font-bold text-xs hover:bg-slate-200 transition">Cancel</button>
           <button type="submit" id="btnSubmitInquiry" class="px-5 py-2.5 bg-emerald-950 text-white rounded-xl font-bold text-xs hover:bg-emerald-900 transition flex items-center gap-1.5 shadow-sm active:scale-95">
-            <span>Send Application & Inquiry</span> ➔
+            Send inquiry
           </button>
         </div>
       </form>
     </div>
-  </div>
+  </dialog>
 
 </div>
 
@@ -1154,7 +1154,7 @@
 </dialog>
 <style>#tenantBranchGallery::backdrop,#dormCompareDialog::backdrop{background:rgba(15,23,42,.55)}#dormCompareTable th,#dormCompareTable td{padding:12px;min-width:150px;border:1px solid #e2e8f0;vertical-align:top;overflow-wrap:anywhere}#dormCompareTable th{background:#ecfdf5;color:#023020}button:disabled{cursor:not-allowed}</style>
 <script src="/js/branch-gallery.js"></script>
-<script src="/js/tenant-dorm-browser.js?v=5"></script>
+<script src="/js/tenant-dorm-browser.js?v=6"></script>
 <script>
   window.currentUserId = Number("{{userId}}") || 0;
   let paymentHistoryChart = null;
@@ -1547,11 +1547,12 @@
               ${p.reviewNotes ? `<p class="mt-2 whitespace-pre-wrap text-xs text-slate-600">Owner notes · ${escapeMessage(p.reviewNotes)}</p>` : ''}
               ${p.reviewDate ? `<p class="mt-1 text-xs text-slate-500">${p.reviewStatus === 'declined' ? 'Declined' : 'Confirmed'} on ${escapeMessage(p.reviewDate)}</p>` : ''}
             </td>
-            <td class="p-3.5 text-right flex items-center justify-end gap-2">
+            <td class="p-3.5 text-right flex flex-wrap items-center justify-end gap-2">
+              ${!isPaid && p.confirmedAmount > 0 ? `<button type="button" onclick="showReceiptModal(${p.id})" class="text-xs font-bold text-emerald-700 hover:underline">Payment details</button>` : ''}
               ${isPaid ? `<button onclick="showReceiptModal(${p.id})" class="text-xs font-bold text-emerald-700 hover:underline">Receipt</button>`
                 : submitted ? `<span class="text-xs">${p.submittedMethod === 'Cash' ? 'Cash on Hand' : escapeMessage(p.submittedMethod)} · ${escapeMessage(p.submittedPaidDate)}</span>`
                 : cancelled ? '' : !p.currentStay ? '<span class="text-xs text-slate-500">Previous stay</span>'
-                : `<button onclick="openRentPayment(${p.id})" class="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800">${declined ? 'Submit again' : 'Pay'}</button>`}
+                : `<button onclick="openRentPayment(${p.id})" class="rounded-xl bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800">${declined ? 'Submit again' : p.confirmedAmount > 0 ? 'Pay balance' : 'Pay'}</button>`}
             </td>
           </tr>
         `;
@@ -1646,6 +1647,7 @@
     const amount = advance ? advanceRentAmount : Number(bill.amount) + Number(bill.penalty || 0);
     const remaining = Number(bill?.remainingAmount ?? amount);
     rentPaymentForm.elements.amountPaid.value = remaining.toFixed(2);
+    rentPaymentForm.elements.amountPaid.max = advance || bill?.isAdvance || bill?.confirmedAmount > 0 ? remaining.toFixed(2) : '99999999.99';
     document.getElementById('rentPaymentTotal').textContent = advance
       ? `₱${amount.toFixed(2)} monthly rent · Subject to owner review`
       : `₱${remaining.toFixed(2)} remaining of ₱${amount.toFixed(2)} · ${bill.month || bill.dueDate}`;
@@ -1681,21 +1683,26 @@
   function showReceiptModal(id) {
     const bill = tenantBills.find(item => item.id === id);
     if (!bill) return;
-    const { month, reference, status, paidDate, method } = bill;
-    const amount = Number(bill.amountPaid ?? (Number(bill.amount) + Number(bill.penalty || 0)));
+    const { month, reference, status, paidDate, method, installments } = bill;
+    const amount = Number(bill.confirmedAmount);
     Swal.fire({
-      title: '<strong>Official Receipt</strong>',
+      title: status === 'paid' ? 'Official Receipt' : 'Payment details',
       icon: 'info',
       html: `
         <div class="text-left space-y-2 text-xs border-t border-slate-100 pt-3">
           <p><strong>Month/Period:</strong> ${escapeMessage(month || '—')}</p>
-          <p><strong>Amount received:</strong> ₱${Number(amount).toLocaleString('en-US', {minimumFractionDigits: 2})}</p>
-          <p><strong>Method:</strong> ${escapeMessage(method === 'Cash' ? 'Cash on Hand' : method || '—')}</p>
-          <p><strong>Date received:</strong> ${escapeMessage(paidDate || '—')}</p>
-          <p><strong>Reference Number:</strong> ${escapeMessage(reference || '—')}</p>
-          <p><strong>Status:</strong> <span class="capitalize font-bold">${escapeMessage(status)}</span></p>
+          <p><strong>Total confirmed:</strong> ₱${amount.toFixed(2)}</p>
+          <p><strong>Remaining balance:</strong> ₱${Number(bill.remainingAmount).toFixed(2)}</p>
+          ${installments?.length ? '<h3 class="pt-2 font-bold">Confirmed payments</h3><ul data-rent-installments></ul>' : `
+            <p><strong>Method:</strong> ${escapeMessage(method === 'Cash' ? 'Cash on Hand' : method || '—')}</p>
+            <p><strong>Date received:</strong> ${escapeMessage(paidDate || '—')}</p>
+            ${reference ? `<p><strong>Reference number:</strong> ${escapeMessage(reference)}</p>` : ''}`}
         </div>
       `,
+      didOpen: popup => {
+        const history = popup.querySelector('[data-rent-installments]');
+        if (history) window.renderRentInstallments(history, installments);
+      },
       confirmButtonColor: '#023020',
       confirmButtonText: 'Close'
     });
@@ -1899,24 +1906,28 @@
 
   // ── Inquiry Modal ─────────────────────────────────────────────────────────
 
+  const inquiryDialog = document.getElementById('inquiryModal');
   const inquiryRoom = document.getElementById('inquiryRoomType');
   const inquiryError = document.getElementById('inquiryFormError');
+  const inquiryMessage = document.getElementById('inquiryMessage');
+  const inquirySubmit = document.getElementById('btnSubmitInquiry');
   const inquiryReservation = DormReservations.setup(document.querySelector('#inquiryForm [data-reservation]'));
   let inquiryListing;
   let inquiryReservationOnly;
+  let inquiryFollowUp;
 
   inquiryRoom.addEventListener('change', () => {
     inquiryReservation.select(inquiryListing.establishmentId ? inquiryListing.id : '', inquiryRoom.value, { activate: inquiryReservationOnly });
   });
 
   function openInquiryModal(item, reservationOnly = false) {
+    if (inquirySubmit.disabled || inquiryDialog.open) return;
     inquiryListing = item;
     inquiryReservationOnly = reservationOnly;
+    inquiryFollowUp = !reservationOnly && item.hasActiveApplicationWithOwner;
     inquiryError.hidden = true;
-    document.getElementById('inquiryOwnerId').value = item.ownerId || '';
-    document.getElementById('inquiryBHName').value = item.name || '';
-    document.getElementById('inquiryEstablishmentId').value = item.establishmentId || '';
-    document.getElementById('inquiryModalBHName').innerText = item.name || 'Boarding House';
+    document.getElementById('inquiryHeading').textContent = reservationOnly ? 'Request a reservation' : 'Inquire about this boarding house';
+    document.getElementById('inquiryModalBHName').innerText = window.dormMapListingTitle(item);
     document.getElementById('inquiryOwnerName').innerText = item.ownerName || '—';
     document.getElementById('inquiryLocation').innerText = item.address || '—';
     document.getElementById('inquiryPriceRange').innerText = item.rentalPriceMin == null ? 'Ask the owner'
@@ -1926,48 +1937,67 @@
       new Option([`Room ${room.roomNumber}`, room.floor, room.roomType].filter(Boolean).join(' · '), room.id)));
     inquiryRoom.required = reservationOnly;
     inquiryReservation.select('', '');
-    document.getElementById('inquiryMessage').value = '';
-    document.getElementById('inquiryModal').classList.remove('hidden');
+    const applicationFields = document.getElementById('inquiryApplicationFields');
+    applicationFields.hidden = inquiryFollowUp;
+    applicationFields.disabled = inquiryFollowUp;
+    inquiryMessage.value = '';
+    inquiryMessage.required = inquiryFollowUp;
+    document.getElementById('inquiryHint').textContent = inquiryFollowUp
+      ? 'Your message will go to your existing conversation with this owner.'
+      : reservationOnly ? 'The owner will review your reservation request.'
+      : 'Sending an inquiry starts a pending application and a conversation with the owner.';
+    inquirySubmit.textContent = reservationOnly ? 'Send reservation request' : 'Send inquiry';
+    inquiryDialog.showModal();
   }
 
   function closeInquiryModal() {
-    document.getElementById('inquiryModal').classList.add('hidden');
+    inquiryDialog.close();
   }
 
   async function handleInquirySubmit(e) {
     e.preventDefault();
-    const btn = document.getElementById('btnSubmitInquiry');
-    if (btn.disabled) return;
+    if (inquirySubmit.disabled) return;
     const reservation = inquiryReservation.values();
     const showError = message => { inquiryError.textContent = message; inquiryError.hidden = false; };
     inquiryError.hidden = true;
     if (inquiryReservationOnly && !reservation.reserveRoom) return showError('Select a room and request a reservation for this application.');
-    if (btn) { btn.disabled = true; btn.innerText = 'Sending...'; }
+    const message = inquiryMessage.value.trim();
+    if (inquiryFollowUp && !message) return showError('Enter a message for the owner.');
+    inquirySubmit.disabled = true;
+    inquirySubmit.textContent = 'Sending…';
 
     try {
-      const body = new FormData();
-      for (const [name, value] of Object.entries({
-        ownerId: document.getElementById('inquiryOwnerId').value,
-        boardingHouseName: document.getElementById('inquiryBHName').value,
-        requestedRoomId: inquiryRoom.value,
-        message: document.getElementById('inquiryMessage').value,
-        establishmentId: document.getElementById('inquiryEstablishmentId').value,
-        ...reservation,
-      })) body.set(name, value);
-      const res = await fetch('/tenant-dashboard/api/applications', { method: 'POST', body });
+      const { ownerId, establishmentId, name } = inquiryListing;
+      let res;
+      if (inquiryFollowUp) {
+        res = await fetch('/tenant-dashboard/api/messages', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ownerId, message, subject: `Inquiry - ${window.dormMapListingTitle(inquiryListing)}`.slice(0, 255) })
+        });
+      } else {
+        const body = new FormData();
+        for (const [key, value] of Object.entries({
+          ownerId, boardingHouseName: name, requestedRoomId: inquiryRoom.value, message,
+          establishmentId: establishmentId || '', ...reservation
+        })) body.set(key, value);
+        res = await fetch('/tenant-dashboard/api/applications', { method: 'POST', body });
+      }
       const data = await res.json();
       if (res.ok) {
         closeInquiryModal();
         DormMapFeedback.show(data.message || 'Inquiry sent. Check your applications for updates.');
-        loadOverview();
-        loadBrowseBoardingHouses();
+        if (!inquiryFollowUp) {
+          loadOverview();
+          loadBrowseBoardingHouses();
+        }
       } else {
         showError(data.error || 'Failed to submit inquiry.');
       }
     } catch (err) {
       showError('Please try again.');
     } finally {
-      if (btn) { btn.disabled = false; btn.innerHTML = 'Send Application & Inquiry ➔'; }
+      inquirySubmit.disabled = false;
+      inquirySubmit.textContent = inquiryReservationOnly ? 'Send reservation request' : 'Send inquiry';
     }
   }
 

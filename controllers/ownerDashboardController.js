@@ -5,7 +5,7 @@ import { ownerRoomCounts } from '../services/inventorySummaryService.js';
 import { activityPage } from '../services/logPagination.js';
 import { groupIncome, incomeAnalytics, incomeEntries } from '../services/incomeReport.js';
 import { isReportDay } from '../services/reportCalendar.js';
-import { positivePaymentAmount, rentBillTotal, rentBillRemaining, rentBillOutstanding, rentBillPaid, rentInstallment } from '../services/paymentAmounts.js';
+import { capsRentPaymentAtBalance, positivePaymentAmount, rentBillTotal, rentBillRemaining, rentBillOutstanding, rentBillPaid, rentInstallment } from '../services/paymentAmounts.js';
 import { PAYMENT_QR_FIELDS, ownerPaymentConfig, ownerPaymentQr, usesPaymentQr, validatePaymentMethods } from '../services/ownerPaymentConfig.js';
 import { assertCurrentSubmission, assertNoOnlineCheckout, assertReferenceAvailable, manilaToday, notifyPaymentReview, paymentNotes, paymentReference, prepareManualConfirmation, validatePaidDate } from '../services/manualPaymentService.js';
 import { createTenantApplication, closeDuplicatePendingApplications } from '../services/tenantApplicationService.js';
@@ -639,7 +639,7 @@ export const markPaid = async (req, res, next) => {
         ? Number(bill.submittedAmount ?? rentBillRemaining(bill)) : positivePaymentAmount(req.body.amountPaid);
       const remaining = rentBillRemaining(bill);
       const outstanding = rentBillOutstanding(bill);
-      if (amountPaid > remaining && (bill.isAdvance || bill.installments?.length)) fail('Enter an amount no greater than the outstanding balance.');
+      if (amountPaid > remaining && capsRentPaymentAtBalance(bill)) fail('Enter an amount no greater than the outstanding balance.');
       const recorded = rentInstallment(bill, { amount: amountPaid, paidDate: reviewDate, method, reference, submissionId: bill.submissionId, proofUrl: bill.paymentProofUrl });
       await bill.update({
         ...recorded, paidDate: recorded.status === 'paid' ? reviewDate : null, method, reference,

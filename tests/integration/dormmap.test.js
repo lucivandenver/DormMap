@@ -540,18 +540,40 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
     await t.test('concurrent inquiries create one application per tenant and owner', async () => {
       const applicant = await User.create({
         fullName: 'Duplicate Inquiry Test', email: `duplicate-${suffix}@example.test`, password,
-        accountType: 'tenant', emailVerified: true
+        accountType: 'tenant', emailVerified: true, selectedBoardingHouse: null
       });
       ids.push(applicant.id);
       const applicantCookie = await login(applicant.email);
       const ownerCookie = await login(owner.email);
+      assert.equal(applicant.selectedBoardingHouse, null);
+      const browse = async () => (await (await request('/tenant-dashboard/api/browse-boarding-houses', applicantCookie)).json()).boardingHouses;
+      assert.equal((await browse()).find(item => item.id === key).hasActiveApplicationWithOwner, false);
       const values = { ownerId: owner.id, boardingHouseName: house.name, establishmentId: house.id };
-      const responses = await Promise.all(Array.from({ length: 3 }, () => request('/tenant-dashboard/api/applications', applicantCookie, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(values)
-      })));
+      const responses = await Promise.all(Array.from({ length: 3 }, () => {
+        const form = new FormData();
+        for (const [name, value] of Object.entries(values)) form.set(name, value);
+        return request('/tenant-dashboard/api/applications', applicantCookie, { method: 'POST', body: form });
+      }));
       assert.deepEqual(responses.map(response => response.status).sort(), [201, 409, 409]);
       const where = { ownerId: owner.id, tenantId: applicant.id, status: 'pending_owner' };
       assert.equal(await TenantApplication.count({ where }), 1);
+      const otherBranch = await BoardingHouse.create({ ownerId: owner.id, name: 'Second Inquiry Branch', approvalStatus: 'approved', barangay: 'Orconuma', floorCount: 1 });
+      try {
+        const listings = await browse();
+        assert.equal(listings.find(item => item.id === key).application.status, 'pending_owner');
+        const otherListing = listings.find(item => item.id === `bh-${otherBranch.id}`);
+        assert.equal(otherListing.application, null);
+        assert.equal(otherListing.hasActiveApplicationWithOwner, true);
+        const followUp = await request('/tenant-dashboard/api/messages', applicantCookie, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ownerId: owner.id, subject: 'Inquiry - Second Inquiry Branch', message: 'Is a room available at the second branch?' })
+        });
+        assert.equal(followUp.status, 201);
+        assert.equal((await followUp.json()).newMessage.recipientId, owner.id);
+        assert.equal(await TenantApplication.count({ where }), 1);
+      } finally {
+        await otherBranch.destroy();
+      }
       const duplicate = await TenantApplication.create({ ...where, boardingHouseName: house.name });
       const applications = await request('/owner-dashboard/api/pending-applications', ownerCookie);
       assert.equal(applications.status, 200);
@@ -657,11 +679,45 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const declined = declinedHistory.payments.find(item => item.id === cashBill.id);
       assert.equal(declined.reviewStatus, 'declined');
       assert.equal(declined.reviewNotes, 'Please verify the amount with the owner.');
-      assert.equal((await request(`/tenant-dashboard/api/payments/${cashBill.id}/submit`, tenantCookie, { method: 'POST', body: cash })).status, 200);
+      const cashPay = `/tenant-dashboard/api/payments/${cashBill.id}/submit`;
+      const cashConfirm = `/owner-dashboard/api/payments/${cashBill.id}/pay`;
+      cash.set('amountPaid', '40');
+      cash.set('reference', 'DO-NOT-RECORD');
+      assert.equal((await request(cashPay, tenantCookie, { method: 'POST', body: cash })).status, 200);
       assert.equal((await request(declineUrl, ownerCookie, decision)).status, 409);
       const resubmission = await OwnerPayment.findByPk(cashBill.id);
-      assert.equal((await request(`/owner-dashboard/api/payments/${cashBill.id}/pay`, ownerCookie,
-        json('PATCH', { method: 'Cash', confirmedDate: history.today, submissionId: resubmission.submissionId }))).status, 200);
+      assert.equal(resubmission.submittedReference, null);
+      const confirmInstallment = record => request(cashConfirm, ownerCookie, json('PATCH', {
+        method: record.submittedMethod, confirmedDate: history.today, submissionId: record.submissionId
+      }));
+      assert.equal((await confirmInstallment(resubmission)).status, 200);
+      async function checkBalance(paid, remaining) {
+        const tenantPayments = await (await request('/tenant-dashboard/api/payments', tenantCookie)).json();
+        const ownerPayments = await (await request('/owner-dashboard/api/payments', ownerCookie)).json();
+        for (const payments of [tenantPayments.payments, ownerPayments.data]) {
+          const item = payments.find(payment => payment.id === cashBill.id);
+          assert.equal(item.confirmedAmount, paid);
+          assert.equal(item.remainingAmount, remaining);
+        }
+        assert.equal(Number((await rental.reload()).balance), initialBalance + remaining);
+      }
+      await checkBalance(40, 60);
+      assert.equal((await confirmInstallment(resubmission)).status, 409);
+      for (const [method, reference, confirmedTotal] of [['GCash', '9876543210123', 70], ['QR Ph', `QRPH${suffix}`, 100]]) {
+        fields.set('method', method);
+        fields.set('reference', reference);
+        fields.set('amountPaid', '61');
+        assert.equal((await request(cashPay, tenantCookie, { method: 'POST', body: fields })).status, 422);
+        fields.set('amountPaid', '30');
+        assert.equal((await request(cashPay, tenantCookie, { method: 'POST', body: fields })).status, 200);
+        assert.equal((await confirmInstallment(await OwnerPayment.findByPk(cashBill.id))).status, 200);
+        await checkBalance(confirmedTotal, 100 - confirmedTotal);
+      }
+      const settledBill = await OwnerPayment.findByPk(cashBill.id);
+      assert.equal(settledBill.status, 'paid');
+      assert.deepEqual(settledBill.installments.map(({ method, amount, reference }) => [method, amount, reference]), [
+        ['Cash', 40, null], ['GCash', 30, '9876543210123'], ['QR Ph', 30, `QRPH${suffix}`]
+      ]);
       assert.equal((await request('/api/payments/qrph/create', tenantCookie, json('POST', {}))).status, 410);
     });
     await t.test('one-time paid correction removes only a matching manual payment and leaves an audit entry', async () => {
