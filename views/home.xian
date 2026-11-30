@@ -1,6 +1,6 @@
 {{> head }}
 <script src="/js/landing-search.js?v=2"></script>
-<script src="/js/featured-listings-carousel.js"></script>
+<script src="/js/featured-listings-carousel.js?v=2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
@@ -26,14 +26,18 @@
       color: #1f2937;
     }
 
-    #featuredViewport { overflow: hidden; padding: .25rem 0 1rem; }
-    #topListingsGrid { --featured-slots: 1; --featured-width: 100%; display: flex; gap: 1.5rem; }
+    #featuredViewport { overflow: hidden; overflow: clip; padding: .25rem 0 1rem; }
+    @media (prefers-reduced-motion: reduce) {
+      #featuredViewport { overflow-x: auto; scroll-snap-type: x proximity; }
+      #topListingsGrid > article { scroll-snap-align: start; }
+    }
+    #topListingsGrid { --featured-width: 100%; display: flex; gap: 1.5rem; }
     #topListingsGrid > article { flex: 0 0 var(--featured-width); min-width: 0; }
     @media (min-width: 768px) {
-      #topListingsGrid { --featured-slots: 2; --featured-width: calc((100% - 1.5rem) / 2); }
+      #topListingsGrid { --featured-width: calc((100% - 1.5rem) / 2); }
     }
     @media (min-width: 1280px) {
-      #topListingsGrid { --featured-slots: 3; --featured-width: calc((100% - 3rem) / 3); }
+      #topListingsGrid { --featured-width: calc((100% - 3rem) / 3); }
     }
 
     .font-display {
@@ -344,7 +348,7 @@
           </button>
         </div>
 
-<p id="quickSearchStatus" role="status" aria-live="polite" class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">Loading live listings…</p>
+        <p id="quickSearchStatus" role="status" class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900" hidden></p>
         <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-6">
           <label class="xl:col-span-2">
             <span class="mb-2 block text-sm font-semibold text-slate-700">Search Boarding House or School</span>
@@ -527,13 +531,7 @@
           <p class="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Featured Boarding Houses</p>
           <h2 id="topVerifiedHeading" class="font-display mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Top verified listings</h2>
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-          <div id="featuredListingControls" hidden>
-            <button type="button" data-carousel-pause aria-controls="topListingsGrid" class="rounded-full border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-950">Pause</button>
-            <button type="button" data-carousel-next aria-controls="topListingsGrid" class="rounded-full border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-950">Next</button>
-          </div>
-          <a href="/boarding-houses" id="toggleVerifiedListings" class="text-sm font-semibold text-[var(--dormmap-primary)]">View all</a>
-        </div>
+        <a href="/boarding-houses" id="toggleVerifiedListings" class="text-sm font-semibold text-[var(--dormmap-primary)]">View all</a>
       </div>
 
       <div id="featuredViewport" class="mt-5" role="region" aria-labelledby="topVerifiedHeading">
@@ -1000,7 +998,7 @@
     const toggleVerifiedListings = document.getElementById('toggleVerifiedListings');
     const featuredTrack = document.getElementById('topListingsGrid');
     const featuredCarousel = window.DormMapFeaturedCarousel(
-      document.getElementById('featuredViewport'), featuredTrack, document.getElementById('featuredListingControls')
+      document.getElementById('featuredViewport'), featuredTrack
     );
     featuredTrack.addEventListener('click', event => {
       const details = event.target.closest('[data-featured-details]');
@@ -1310,6 +1308,10 @@
     let searchWarning = '';
     const municipalityBounds = [[12.48, 121.05], [12.91, 121.58]];
     const searchStatus = document.getElementById('quickSearchStatus');
+    function setSearchStatus(message = '') {
+      searchStatus.textContent = message;
+      searchStatus.hidden = !message;
+    }
 
     const formatPrice = (minVal, maxVal) => {
       const min = Number(minVal);
@@ -1508,7 +1510,7 @@
         placeKind: institution ? 'institution' : 'barangay'
       };
 
-      searchStatus.textContent = 'Searching places and live listings…';
+      setSearchStatus('Searching places and live listings…');
       let warning = '';
       try {
         if (institution || barangay) criteria.place = await resolvePlace(institution || barangay, criteria.placeKind);
@@ -1523,7 +1525,7 @@
         : barangay ? (activePlace ? ' in or within 3 km of ' : ' in ') + barangay : ' across Bongabong';
       searchWarning = warning;
       const houses = displaySearch();
-      searchStatus.textContent = `${houses.length} matching listing(s)${searchScope}. ${searchWarning}`;
+      setSearchStatus(`${houses.length} matching listing(s)${searchScope}. ${searchWarning}`);
       document.getElementById('map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
 
@@ -1531,7 +1533,7 @@
     window.resetMapAndFilters = function() {
       ++searchVersion; activeCriteria = null; activePlace = null;
       clearSelectedListing();
-      searchStatus.textContent = 'Filters cleared. Showing all public boarding house pins.';
+      setSearchStatus();
       const qInput = document.getElementById('quickSearchQuery');
       const bSelect = document.getElementById('quickBarangaySelect');
       const iSelect = document.getElementById('quickInstitutionSelect');
@@ -1596,11 +1598,11 @@
         renderTopVerifiedListings(data.listings, data.featuredListingIds);
         if (activeCriteria) {
           const matches = displaySearch(firstSnapshot);
-          searchStatus.textContent = `${matches.length} matching listing(s)${searchScope}. ${searchWarning}`;
+          setSearchStatus(`${matches.length} matching listing(s)${searchScope}. ${searchWarning}`);
         } else {
           if (map) renderBoardingHouseMarkers(data.listings);
           else renderSearchResults(data.listings);
-          searchStatus.textContent = `${data.listings.length} listed boarding house(s). Select a nearby place or barangay to explore.`;
+          setSearchStatus();
         }
         const params = new URLSearchParams(window.location.search);
         const requestedListing = params.get('listing');
@@ -1616,7 +1618,7 @@
           window.openPropertyDetailModal(requestedListing);
         }
       } catch {
-        searchStatus.textContent = 'Live data is temporarily unavailable. Retrying automatically; displayed values may be out of date.';
+        setSearchStatus('Live data is temporarily unavailable. Retrying automatically; displayed values may be out of date.');
       } finally {
         loadingLanding = false;
         if (reloadLanding) { reloadLanding = false; refreshLanding(); }

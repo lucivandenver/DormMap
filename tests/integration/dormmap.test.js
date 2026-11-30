@@ -158,6 +158,27 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const landing = await request('/');
       assert.match(await landing.text(), /id="dormigoQuestionButtons"/);
     });
+    await t.test('public auth forms link to DormMap policies', async () => {
+      for (const page of ['/login', '/register']) {
+        const response = await request(page);
+        assert.equal(response.status, 200);
+        const html = await response.text();
+        assert.match(html, /href="\/terms"/);
+        assert.match(html, /href="\/privacy"/);
+        assert.doesNotMatch(html, /bstm-9m6x/);
+      }
+      for (const [url, heading, section] of [
+        ['/terms', 'Terms of Service', 'Rent, reservations, and payment proof'],
+        ['/privacy', 'Data Use and Privacy', 'How information is used and who can see it']
+      ]) {
+        const response = await request(url);
+        assert.equal(response.status, 200);
+        const html = await response.text();
+        assert.ok(html.includes(`<h1>${heading}</h1>`));
+        assert.ok(html.includes(section));
+        assert.ok(html.includes('/#contact'));
+      }
+    });
     await t.test('BPLO can pin a non-school place and control its public visibility', async () => {
       const endpoint = '/admin/api/institutions';
       const adminCookie = await login(admin.email);

@@ -39,6 +39,8 @@ import { renderProcessingPage, renderSuccessPage, renderFailurePage, renderGcash
 const router = express.Router();
 router.get("/", homePage);
 router.get("/about", aboutPage);
+router.get("/terms", (req, res) => res.render("policy", { title: "Terms of Service" }));
+router.get("/privacy", (req, res) => res.render("policy", { title: "Data Use and Privacy", isPrivacy: true }));
 router.get('/boarding-houses', boardingHousesPage);
 router.get("/api/boarding-houses", boardingHousesApi);
 router.get("/api/boarding-houses/:listing/reviews", publicBoardingHouseReviews);

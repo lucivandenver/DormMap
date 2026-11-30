@@ -338,9 +338,9 @@
               <input type="checkbox" name="acceptTerms" value="on" id="acceptTerms" required>
               <span>
                 I understand and agree with the
-                <a href="#" id="termsLink">Terms of Service</a>
+                <a href="/terms" target="_blank" rel="noopener">Terms of Service</a>
                 and
-                <a href="#" id="policyLink">Privacy Policy</a>
+                <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>
                 of DormMap — Municipality of Bongabong.
               </span>
             </label>
@@ -373,57 +373,7 @@
     </div>
   </div>
 
-  <!-- Terms & Policy modals (inline) -->
-  <div id="termsModal" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(15,23,42,0.6);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:1rem;">
-    <div style="background:#fff;border-radius:20px;max-width:480px;width:100%;padding:2rem;box-shadow:0 32px 80px rgba(0,0,0,0.18);max-height:80vh;overflow-y:auto;">
-      <h2 style="font-family:'Poppins',sans-serif;font-size:1.1rem;font-weight:800;color:#0f172a;margin:0 0 1rem;">Terms of Service</h2>
-      <p style="font-size:0.85rem;color:#475569;line-height:1.75;margin:0 0 0.8rem;">By registering as a Barangay Official on DormMap, you agree to:</p>
-      <ul style="font-size:0.85rem;color:#475569;line-height:1.9;padding-left:1.2rem;margin:0 0 1.2rem;">
-        <li>Provide accurate and truthful information about your assigned barangay and position.</li>
-        <li>Use the platform exclusively for official monitoring and management of boarding houses within your jurisdiction.</li>
-        <li>Comply with municipal regulations and BPLO guidelines at all times.</li>
-        <li>Not share your account credentials with any unauthorized person.</li>
-        <li>Report any discrepancies or suspicious listings to the system administrator immediately.</li>
-      </ul>
-      <button onclick="document.getElementById('termsModal').style.display='none'" style="background:var(--dormmap-primary);color:#fff;border:none;border-radius:999px;padding:0.6rem 1.4rem;font-weight:700;font-size:0.85rem;cursor:pointer;font-family:'Inter',sans-serif;">Close</button>
-    </div>
-  </div>
-
-  <div id="policyModal" style="display:none;position:fixed;inset:0;z-index:200;background:rgba(15,23,42,0.6);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:1rem;">
-    <div style="background:#fff;border-radius:20px;max-width:480px;width:100%;padding:2rem;box-shadow:0 32px 80px rgba(0,0,0,0.18);max-height:80vh;overflow-y:auto;">
-      <h2 style="font-family:'Poppins',sans-serif;font-size:1.1rem;font-weight:800;color:#0f172a;margin:0 0 1rem;">Privacy Policy</h2>
-      <p style="font-size:0.85rem;color:#475569;line-height:1.75;margin:0 0 0.8rem;">DormMap collects and processes personal information in accordance with the Philippine Data Privacy Act of 2012 (R.A. 10173).</p>
-      <ul style="font-size:0.85rem;color:#475569;line-height:1.9;padding-left:1.2rem;margin:0 0 1.2rem;">
-        <li>Your name, email, barangay, position, and contact number are stored securely and used solely for official DormMap operations.</li>
-        <li>Your data will not be sold or shared with third parties outside the Municipality of Bongabong and BPLO.</li>
-        <li>You may request correction or deletion of your data by contacting the DormMap system administrator.</li>
-        <li>Data is retained for as long as your account is active and for a period required by law thereafter.</li>
-      </ul>
-      <button onclick="document.getElementById('policyModal').style.display='none'" style="background:var(--dormmap-primary);color:#fff;border:none;border-radius:999px;padding:0.6rem 1.4rem;font-weight:700;font-size:0.85rem;cursor:pointer;font-family:'Inter',sans-serif;">Close</button>
-    </div>
-  </div>
-
   <script>
-    // Terms & Policy modal triggers
-    document.getElementById('termsLink')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      const modal = document.getElementById('termsModal');
-      modal.style.display = 'flex';
-    });
-    document.getElementById('policyLink')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      const modal = document.getElementById('policyModal');
-      modal.style.display = 'flex';
-    });
-
-    // Close modals on backdrop click
-    ['termsModal', 'policyModal'].forEach((id) => {
-      const el = document.getElementById(id);
-      el?.addEventListener('click', (e) => {
-        if (e.target === el) el.style.display = 'none';
-      });
-    });
-
     // Client-side validation feedback
     const form = document.getElementById('completionForm');
     const submitBtn = document.getElementById('submitBtn');

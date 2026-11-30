@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#023020">
+  <title>{{title}} | DormMap</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/css/policy.css">
+</head>
+<body>
+  <header class="policy-header">
+    <nav class="policy-nav" aria-label="DormMap">
+      <a href="/" class="policy-brand">
+        <img src="/images/dormmap-logo.png" width="42" height="42" alt="">
+        <span>DormMap</span>
+      </a>
+      <div class="policy-links">
+        <a href="/terms"{{#unless isPrivacy}} aria-current="page"{{/unless}}>Terms</a>
+        <a href="/privacy"{{#if isPrivacy}} aria-current="page"{{/if}}>Data Use</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="policy-layout">
+    <article class="policy-document">
+      <div class="policy-intro">
+        <h1>{{title}}</h1>
+        {{#if isPrivacy}}
+        <p>How DormMap handles the information you provide when you browse, create an account, apply for a room, or manage a boarding house in Bongabong, Oriental Mindoro.</p>
+        {{else}}
+        <p>DormMap helps people find boarding houses in Bongabong, Oriental Mindoro, and helps property owners and authorized officials manage rentals, applications, and permits.</p>
+        {{/if}}
+      </div>
+
+      {{#if isPrivacy}}
+      <section>
+        <h2>Information DormMap handles</h2>
+        <ul>
+          <li><strong>Account and profile.</strong> Name, email, role, contact details, profile photo, and other information you provide during registration or in your profile. DormMap uses a password hash for password-based accounts.</li>
+          <li><strong>Property and verification.</strong> Property names, addresses, map pins, room inventory, photos, rental rates, and documents submitted for review, such as permits, barangay clearances, or identification.</li>
+          <li><strong>Rental activity.</strong> Inquiries, messages, room preferences, offers, tenancy records, rent and reservation records, references, and payment proofs you submit. DormMap also records certain account and administrative activity to support security and review.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h2>How information is used and who can see it</h2>
+        <p>DormMap uses these records to sign you in, show listings and availability, match inquiries to the selected property, record rental activity, notify you about updates, and support permit monitoring and municipal reporting.</p>
+        <p>Public listings can display the property’s address, map pin, photos, rates, availability, and listed owner contact details. Written boarding house reviews can be shown publicly with a star rating. Keep personal details and payment references out of any public review.</p>
+        <p>Owners can access information relevant to inquiries, applications, payments, and stays at their properties. Authorized barangay and BPLO staff can access records for duties such as application review, permit monitoring, and reporting. Identity documents and payment proofs use access restrictions tied to the account and the purpose of the upload.</p>
+      </section>
+
+      <section>
+        <h2>Sign-in, maps, and other services</h2>
+        <p>DormMap uses a session cookie to keep you signed in. If you choose Google sign-in, DormMap receives basic profile and email information from Google. Password reset messages are sent to your registered email through the configured email service.</p>
+        <p>If you allow location access, DormMap can show nearby listings or calculate distance. When you request directions, routing services can receive the coordinates needed to calculate your route. Map, hosting, and payment services process information needed for their respective functions.</p>
+        <p>If you use the optional public Dormigo assistant, your question and relevant chat context may be processed by an AI provider. Avoid entering passwords, identification numbers, or payment credentials in chat.</p>
+      </section>
+
+      <section>
+        <h2>Access, corrections, and retention</h2>
+        <p>You can update available profile fields in your portal. For a copy or correction of a record, a request to remove personal information, or a question about how long an application, rental, or payment record is kept, contact the DormMap administrator through BPLO. Some records may need to be retained for verification, permit processing, accounting, or legal obligations.</p>
+      </section>
+      {{else}}
+      <section>
+        <h2>Accounts and responsibilities</h2>
+        <p>Use accurate information, choose the role that applies to you, and keep your password and reset links private. For a walk-in tenant account, change the temporary password when you claim the account.</p>
+        <p>Property owners must be at least 18 and authorized to represent the property. Keep listings, room availability, prices, and contact details up to date. Submit authentic documents and follow applicable boarding house requirements. Barangay and BPLO accounts are for approved officials performing their assigned duties.</p>
+      </section>
+
+      <section>
+        <h2>Listings, applications, and room offers</h2>
+        <p>Check the displayed registration status and confirm the branch, room, occupants, rates, and house rules with the owner. Availability and rates can change while an inquiry is being reviewed.</p>
+        <p>An inquiry starts a conversation with the owner. When the owner sends a room offer, review the room, monthly rent, and move-in date before selecting <strong>Accept room offer</strong>. Accepting an offer confirms the tenancy in DormMap and closes your other open applications.</p>
+      </section>
+
+      <section>
+        <h2>Rent, reservations, and payment proof</h2>
+        <p>Check the amount, payment method, and recipient before sending money. If you choose to reserve a room or pay rent through a supported method, keep your receipt and enter the actual transaction details. Uploaded proof may still need review by the owner.</p>
+        <p>Before paying, ask the owner about move-in, cancellations, and how any reservation fee or deposit will be handled. Contact the owner about rental terms, payment discrepancies, or refunds. Use the DormMap support contact if the system record needs review.</p>
+      </section>
+
+      <section>
+        <h2>Responsible use</h2>
+        <p>Use DormMap for legitimate housing inquiries, tenancy management, and authorized official work. Harassment, impersonation, false listings, forged documents, fake payment proofs, and unauthorized use of another person’s records may lead to restrictions or removal. Report suspicious listings or account activity to BPLO.</p>
+        <p>For information about public listings, uploaded documents, and service providers, read the <a href="/privacy">DormMap Data Use notice</a>.</p>
+      </section>
+      {{/if}}
+
+      <section class="policy-contact">
+        <h2>Contact DormMap</h2>
+        <p>For account, listing, or privacy questions, contact the Business Permit and Licensing Office (BPLO), Municipality of Bongabong, Oriental Mindoro. <a href="/#contact">View DormMap support contacts</a>.</p>
+      </section>
+    </article>
+  </main>
+</body>
+</html>

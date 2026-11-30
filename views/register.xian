@@ -344,7 +344,7 @@
             <div class="pt-2">
               <label class="flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer">
                 <input type="checkbox" name="acceptTerms" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600" required />
-                <span>I agree to the <a href="/terms" class="font-bold text-emerald-800 underline">Terms of Service</a> and <a href="/privacy" class="font-bold text-emerald-800 underline">Privacy Policy</a>.</span>
+                <span>I agree to the <a href="/terms" target="_blank" rel="noopener" class="font-bold text-emerald-800 underline">Terms of Service</a> and <a href="/privacy" target="_blank" rel="noopener" class="font-bold text-emerald-800 underline">Privacy Policy</a>.</span>
               </label>
             </div>
 
