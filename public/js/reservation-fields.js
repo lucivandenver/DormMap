@@ -22,12 +22,6 @@
       status.hidden = !message;
     }
 
-    function cleanReference() {
-      const value = method.value === 'GCash' ? reference.value.replace(/\D/g, '').slice(0, 13)
-        : reference.value.replace(/[^a-z0-9]/gi, '').slice(0, 100);
-      if (reference.value !== value) reference.value = value;
-    }
-
     function updateMethod() {
       const url = quote?.qrCodes?.[method.value];
       const gcash = method.value === 'GCash';
@@ -43,10 +37,8 @@
       get('proof-label').hidden = proof.disabled;
       get('proof-optional').hidden = proof.required;
       reference.inputMode = gcash ? 'numeric' : 'text';
-      if (gcash) reference.removeAttribute('maxlength');
-      else reference.maxLength = 100;
-      reference.pattern = gcash ? '[0-9]{13}' : '[A-Za-z0-9]{1,100}';
-      get('reference-hint').textContent = gcash ? 'Enter the 13 digits from your GCash receipt.' : 'Enter the letters or numbers printed on your QR Ph receipt.';
+      reference.pattern = gcash ? '[0-9]+' : '[A-Za-z0-9]+';
+      get('reference-hint').textContent = gcash ? 'Enter the digits from your GCash receipt.' : 'Enter the reference printed on your QR Ph receipt.';
     }
 
     async function load() {
@@ -94,13 +86,6 @@
       reference.value = '';
       proof.value = '';
       updateMethod();
-    });
-    reference.addEventListener('input', cleanReference);
-    reference.addEventListener('paste', event => {
-      if (method.value !== 'GCash' || !event.clipboardData) return;
-      event.preventDefault();
-      reference.setRangeText(event.clipboardData.getData('text').replace(/\D/g, ''), reference.selectionStart, reference.selectionEnd, 'end');
-      cleanReference();
     });
     get('retry').addEventListener('click', load);
     qr.addEventListener('error', () => {

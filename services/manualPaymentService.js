@@ -12,6 +12,7 @@ import { fail, ownerLock } from './occupancyService.js';
 import { findActiveRental } from './rentalIdentityService.js';
 import { storeReviewFile } from './reviewFileService.js';
 import { assertReservationReferenceAvailable } from './tenantReservationService.js';
+import { paymentReference } from './paymentReference.js';
 
 export function manilaToday() {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila' }).format(new Date());
@@ -22,12 +23,6 @@ export function validatePaidDate(value) {
     !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value ||
     value < '1000-01-01' || value > manilaToday()) fail('Enter a valid payment date on or before today.');
   return value;
-}
-
-export function paymentReference(value, method = 'GCash') {
-  const reference = typeof value === 'string' ? value.trim() : '';
-  if (!reference || reference.length > 100 || /[\u0000-\u001f\u007f]/.test(reference)) fail(`Enter a valid ${method} reference number (up to 100 characters).`);
-  return reference;
 }
 
 export async function assertReferenceAvailable(bill, method, reference, transaction) {
@@ -112,9 +107,6 @@ export async function submitRentPayment(user, id, fields, proof) {
     const submittedAmount = fields.amountPaid === undefined ? rentBillRemaining(bill) : positivePaymentAmount(fields.amountPaid);
     if (capsRentPaymentAtBalance(bill) && submittedAmount > rentBillRemaining(bill)) fail('The reported amount cannot exceed rent remaining for this month.');
     const qrPayment = usesPaymentQr(method);
-    if (method === 'GCash' && (typeof fields.reference !== 'string' || !/^[0-9]{13}$/.test(fields.reference.trim()))) {
-      fail('Enter the 13-digit GCash reference number.');
-    }
     const reference = qrPayment ? paymentReference(fields.reference, method) : null;
     if (qrPayment && !proof) fail(`Upload your ${method} proof of payment.`);
     if (qrPayment) await assertReferenceAvailable(bill, method, reference, transaction);

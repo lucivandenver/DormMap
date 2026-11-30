@@ -52,5 +52,16 @@
     </details>`;
   }
 
-  window.DormRoomDetails = { render };
+  function fillPreference(select, rooms = [], { placeholder = 'No preference', roomId = '' } = {}) {
+    const available = rooms.filter(room => room.status === 'available' && availableSlots(room) > 0);
+    select.replaceChildren(new Option(available.length ? placeholder : 'No available rooms', ''), ...available.map(room => {
+      const label = [`Room ${room.roomNumber}`, room.floor, room.roomType].filter(Boolean).join(' · ');
+      const rate = Number(room.rentalPrice) > 0 ? ` · ₱${Number(room.rentalPrice).toLocaleString('en-PH')} / ${room.rentalBasis || 'person'}` : '';
+      return new Option(`${label}${rate}`, room.id);
+    }));
+    select.disabled = !available.length;
+    if (available.some(room => String(room.id) === String(roomId))) select.value = roomId;
+  }
+
+  window.DormRoomDetails = { render, fillPreference };
 })();

@@ -19,6 +19,16 @@
   const title = item => [item.propertyName || item.name, item.branchNumber ? `Branch ${item.branchNumber}` : ''].filter(Boolean).join(' · ');
   const hasLocation = item => item.latitude !== null && item.longitude !== null && Number.isFinite(Number(item.latitude)) && Number.isFinite(Number(item.longitude));
   const activeApplication = item => item.application && ['pending_owner', 'accepted_by_owner', 'confirmed'].includes(item.application.status);
+  const searchForm = el('browseSearchForm');
+  const searchInput = el('browseSearchInput');
+  const suggestionList = el('browseSearchSuggestions');
+  const normalize = value => String(value || '').trim().toLowerCase();
+  const listingNames = item => [item.name, title(item)].map(normalize);
+  let searchQuery = '';
+  let searchListingId = '';
+  let suggestions = [];
+  let highlighted = -1;
+
   function status(message, error = false) {
     el('browseStatus').textContent = message;
     el('browseStatus').style.color = error ? '#be123c' : '#475569';
@@ -34,27 +44,36 @@
       listings = data.boardingHouses || [];
       for (const key of selected) if (!listings.some(item => item.id === key)) selected.delete(key);
       filterBrowseListings();
+      if (document.activeElement === searchInput) showSuggestions();
     } catch (error) {
       status(error.message || 'Connection failed. Please try Refresh Dorms.', true);
     }
   }
 
-  function filterBrowseListings() {
-    const search = (el('browseSearchInput').value || '').trim().toLowerCase();
+  function eligibleListings() {
     const barangay = el('browseBarangayFilter').value;
     const rawBudget = el('browseMaxBudget').value;
     const budget = rawBudget === '' ? null : Number(rawBudget);
-    if (budget !== null && (!Number.isFinite(budget) || budget < 0)) {
-      status('Enter a valid maximum monthly budget.', true);
-      return;
-    }
-    const filtered = listings.filter(item =>
-      (!search || [item.name, item.propertyName, item.ownerName, item.address, item.barangay].some(value => String(value || '').toLowerCase().includes(search))) &&
+    if (budget !== null && (!Number.isFinite(budget) || budget < 0)) return null;
+    return listings.filter(item =>
       (barangay === 'all' || item.barangay === barangay) &&
       (!el('browseSavedOnly').checked || item.isSaved) &&
       (!el('browseAvailableOnly').checked || item.roomsAvailable > 0) &&
       (budget === null || (item.rentalPriceMin !== null && item.rentalPriceMin <= budget))
     );
+  }
+
+  function filterBrowseListings() {
+    const eligible = eligibleListings();
+    if (!eligible) {
+      status('Enter a valid maximum monthly budget.', true);
+      return false;
+    }
+    const filtered = eligible.filter(item => {
+      if (searchListingId) return item.id === searchListingId;
+      return [item.name, title(item), item.ownerName, item.address, item.barangay]
+        .some(value => normalize(value).includes(searchQuery));
+    });
     filtered.sort(el('browseSort').value === 'price_asc'
       ? (a, b) => (a.rentalPriceMin ?? Infinity) - (b.rentalPriceMin ?? Infinity) || a.name.localeCompare(b.name)
       : (a, b) => a.name.localeCompare(b.name));
@@ -64,6 +83,63 @@
     const savedCount = listings.filter(item => item.isSaved).length;
     el('browseSavedCount').textContent = savedCount;
     status(`${filtered.length} dorm${filtered.length === 1 ? '' : 's'} found. ${savedCount} saved to your account.`);
+    return true;
+  }
+
+  function highlightSuggestion(index) {
+    highlighted = index;
+    for (const [position, option] of Array.from(suggestionList.children).entries()) {
+      option.setAttribute('aria-selected', String(position === index));
+    }
+    const active = suggestionList.children[index];
+    if (active) {
+      searchInput.setAttribute('aria-activedescendant', active.id);
+      active.scrollIntoView({ block: 'nearest' });
+    } else searchInput.removeAttribute('aria-activedescendant');
+  }
+
+  function closeSuggestions() {
+    suggestionList.hidden = true;
+    searchInput.setAttribute('aria-expanded', 'false');
+    highlightSuggestion(-1);
+  }
+
+  function showSuggestions() {
+    const query = normalize(searchInput.value);
+    if (!query) return closeSuggestions();
+    const startsWithQuery = item => listingNames(item).some(name => name.startsWith(query));
+    suggestions = (eligibleListings() || [])
+      .filter(item => listingNames(item).some(name => name.includes(query)))
+      .sort((a, b) => Number(startsWithQuery(b)) - Number(startsWithQuery(a)) || title(a).localeCompare(title(b)))
+      .slice(0, 8);
+    suggestionList.replaceChildren(...suggestions.map((item, index) => {
+      const option = document.createElement('li');
+      option.id = `browseSuggestion-${index}`;
+      option.dataset.index = index;
+      option.setAttribute('role', 'option');
+      option.className = 'cursor-pointer rounded-lg px-3 py-2 text-sm hover:bg-emerald-50 aria-selected:bg-emerald-50';
+      const label = document.createElement('strong');
+      label.textContent = title(item);
+      const location = document.createElement('span');
+      location.className = 'block text-xs text-slate-600';
+      location.textContent = item.barangay || item.address || '';
+      option.append(label, location);
+      return option;
+    }));
+    highlightSuggestion(-1);
+    suggestionList.hidden = !suggestions.length;
+    searchInput.setAttribute('aria-expanded', String(!suggestionList.hidden));
+  }
+
+  function applySearch(item) {
+    if (item) searchInput.value = title(item);
+    searchQuery = normalize(searchInput.value);
+    searchListingId = item?.id || '';
+    closeSuggestions();
+    if (!filterBrowseListings()) return;
+    const target = (item && el('browseDormsGrid').querySelector('[data-dorm]')) || el('browseDormsHeading');
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start' });
   }
 
   function renderGrid(items) {
@@ -72,7 +148,7 @@
       const key = escapeHtml(item.id);
       const picture = safeImage(item.picture);
       const application = activeApplication(item);
-      return `<article class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm" data-dorm="${key}">
+      return `<article tabindex="-1" class="scroll-mt-24 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm" data-dorm="${key}">
         <div class="relative h-36 bg-emerald-50 flex items-center justify-center overflow-hidden">
           ${picture ? `<img src="${escapeHtml(picture)}" alt="${escapeHtml(title(item))}" loading="lazy" class="w-full h-full object-cover">` : '<span class="text-emerald-800 font-bold text-sm">DormMap</span>'}
           <span class="absolute top-2 right-2 bg-white rounded-full px-2 py-1 text-xs font-bold">${Number(item.roomsAvailable)} ${Number(item.roomsAvailable) === 1 ? 'room' : 'rooms'} available</span>
@@ -89,7 +165,7 @@
             <label class="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" data-action="compare" ${selected.has(item.id) ? 'checked' : ''}> Compare<span class="sr-only"> ${escapeHtml(title(item))}</span></label>
           </div>
           <div class="flex gap-2 flex-wrap">
-            ${item.branchGalleries?.some(branch => branch.photos.length) ? '<button type="button" data-action="photos" class="px-3 py-2 bg-slate-100 rounded-xl text-xs font-bold">View photos</button>' : ''}
+            <button type="button" data-action="details" class="px-3 py-2 bg-slate-100 rounded-xl text-xs font-bold">View details</button>
             <button type="button" data-action="map" ${hasLocation(item) && typeof window.L !== 'undefined' ? '' : 'disabled'} class="px-3 py-2 bg-slate-100 rounded-xl text-xs font-bold">${!hasLocation(item) ? 'No map pin' : typeof window.L === 'undefined' ? 'Map unavailable' : 'Map'}</button>
             <button type="button" data-action="inquire" class="flex-1 px-3 py-2 bg-emerald-950 text-white rounded-xl text-xs font-bold">Inquire</button>
             ${application && item.application.status === 'pending_owner' && !item.application.hasReservation && item.establishmentId && item.availableRooms?.length ? '<button type="button" data-action="reserve" class="px-3 py-2 rounded-xl border border-emerald-700 text-xs font-bold text-emerald-800">Request reservation</button>' : ''}
@@ -99,7 +175,7 @@
     }).join('') : '<p class="col-span-full text-sm text-slate-500 py-8 text-center">No dorms match these filters. Try clearing a filter or saving a dorm first.</p>';
   }
 
-  function showBranchGallery(item) {
+  function showBranchDetails(item) {
     const slides = window.DormBranchGallery.slidesFor(item).filter(slide => safeImage(slide.url));
     const dialog = el('tenantBranchGallery');
     const photo = el('tenantBranchGalleryPhoto');
@@ -120,6 +196,10 @@
     el('tenantBranchGalleryTitle').textContent = title(item);
     el('tenantBranchGalleryAddress').textContent = window.dormMapListingLocation(item);
     window.DormPropertyReviews.mount(el('tenantBranchGalleryRating'), item);
+    el('tenantBranchRooms').innerHTML = window.DormRoomDetails.render(item.roomInventory);
+    const preference = el('tenantBranchRoomPreference');
+    window.DormRoomDetails.fillPreference(preference, item.roomInventory);
+    el('tenantBranchInquire').onclick = () => window.openInquiryModal(item, false, preference.value);
     el('tenantBranchGalleryPrev').onclick = () => { index--; render(); };
     el('tenantBranchGalleryNext').onclick = () => { index++; render(); };
     if (slides.length) render();
@@ -153,7 +233,7 @@
           map.setView([item.latitude, item.longitude], 17);
           markers.get(item.id)?.openPopup();
         },
-        onDetails: showBranchGallery,
+        onDetails: showBranchDetails,
         onInquire: inquire,
         onDirections: item => {
           window.open(`https://www.openstreetmap.org/directions?to=${Number(item.latitude)},${Number(item.longitude)}`, '_blank', 'noopener');
@@ -174,7 +254,7 @@
     markers.clear();
     located.forEach(item => {
       const popup = window.dormMapListingPopup(item, {
-        onDetails: () => showBranchGallery(item),
+        onDetails: () => showBranchDetails(item),
         onInquire: () => inquire(item)
       });
       const marker = window.L.marker([item.latitude, item.longitude], {
@@ -242,7 +322,7 @@
     if (!control || control.dataset.action === 'compare') return;
     const item = listings.find(dorm => dorm.id === control.closest('[data-dorm]').dataset.dorm);
     if (!item) return;
-    if (control.dataset.action === 'photos') showBranchGallery(item);
+    if (control.dataset.action === 'details') showBranchDetails(item);
     if (control.dataset.action === 'save') toggleSave(item);
     if (control.dataset.action === 'inquire') inquire(item);
     if (control.dataset.action === 'reserve') window.openInquiryModal(item, true);
@@ -269,8 +349,40 @@
   });
   el('browseCompareButton').addEventListener('click', showComparison);
   el('browseClearComparison').addEventListener('click', () => { selected.clear(); filterBrowseListings(); });
+  searchInput.addEventListener('focus', showSuggestions);
+  searchInput.addEventListener('input', () => {
+    if (!normalize(searchInput.value) && (searchQuery || searchListingId)) {
+      searchQuery = searchListingId = '';
+      filterBrowseListings();
+    }
+    showSuggestions();
+  });
+  searchInput.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (event.key === 'Escape' && !suggestionList.hidden) {
+      event.preventDefault();
+      closeSuggestions();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (suggestionList.hidden) showSuggestions();
+      if (suggestionList.hidden) return;
+      event.preventDefault();
+      const next = event.key === 'ArrowDown' ? highlighted + 1 : highlighted < 0 ? suggestions.length - 1 : highlighted - 1;
+      highlightSuggestion(Math.max(0, Math.min(next, suggestions.length - 1)));
+    } else if (event.key === 'Enter' && !suggestionList.hidden && highlighted >= 0) {
+      event.preventDefault();
+      applySearch(suggestions[highlighted]);
+    }
+  });
+  searchForm.addEventListener('submit', event => { event.preventDefault(); applySearch(); });
+  searchForm.addEventListener('focusout', event => { if (!searchForm.contains(event.relatedTarget)) closeSuggestions(); });
+  suggestionList.addEventListener('pointerdown', event => { if (event.target.closest('[role="option"]')) event.preventDefault(); });
+  suggestionList.addEventListener('click', event => {
+    const option = event.target.closest('[role="option"]');
+    if (option) applySearch(suggestions[Number(option.dataset.index)]);
+  });
   el('browseResetFilters').addEventListener('click', () => {
-    el('browseSearchInput').value = '';
+    searchInput.value = searchQuery = searchListingId = '';
+    closeSuggestions();
     el('browseBarangayFilter').value = 'all';
     el('browseMaxBudget').value = '';
     el('browseSort').value = 'name';
