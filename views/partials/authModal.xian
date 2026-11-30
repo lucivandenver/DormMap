@@ -255,7 +255,7 @@
 
         <p class="auth-create">New to DormMap? <button type="button" onclick="window._setDormmapAuthMode('register')">Create account</button></p>
 
-        <p class="auth-legal">By logging in, you agree to DormMap's <a href="https://bstm-9m6x.onrender.com/terms" target="_blank" rel="noopener">Terms</a> &amp; <a href="https://bstm-9m6x.onrender.com/privacy" target="_blank" rel="noopener">Data use</a>.</p>
+        <p class="auth-legal">By logging in, you agree to DormMap's <a href="/terms" target="_blank" rel="noopener">Terms</a> &amp; <a href="/privacy" target="_blank" rel="noopener">Data use</a>.</p>
         <form id="registerForm" class="mt-3 hidden space-y-3.5" method="POST" action="/register" enctype="multipart/form-data">
           <input type="hidden" name="accountType" id="registerAccountType" value="{{authAccountType}}">
 
@@ -352,7 +352,7 @@
             <div class="mt-3 rounded-2xl border border-slate-200/80 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
               <label class="flex items-start gap-2 cursor-pointer">
                 <input type="checkbox" name="acceptTerms" value="on" required class="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600">
-                <span>I understand and agree with the <a class="font-bold underline text-emerald-800" href="https://bstm-9m6x.onrender.com/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a class="font-bold underline text-emerald-800" href="https://bstm-9m6x.onrender.com/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+                <span>I understand and agree with the <a class="font-bold underline text-emerald-800" href="/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a class="font-bold underline text-emerald-800" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
               </label>
             </div>
             <div class="mt-3 flex justify-center">
@@ -530,7 +530,7 @@
               <div class="rounded-2xl border border-slate-200/80 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
                 <label class="flex items-start gap-2 cursor-pointer">
                   <input type="checkbox" name="acceptTerms" value="on" required class="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600">
-                  <span>I understand and agree with the <a class="font-bold underline text-emerald-800" href="https://bstm-9m6x.onrender.com/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a class="font-bold underline text-emerald-800" href="https://bstm-9m6x.onrender.com/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+                  <span>I understand and agree with the <a class="font-bold underline text-emerald-800" href="/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a class="font-bold underline text-emerald-800" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
                 </label>
               </div>
               <p id="ownerRegistrationStatus" class="registration-submit-status" role="status" aria-live="polite" hidden></p>
@@ -591,7 +591,7 @@
             <div class="mt-3 rounded-2xl border border-slate-200/80 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
               <label class="flex items-start gap-2 cursor-pointer">
                 <input type="checkbox" name="acceptTerms" value="on" required class="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600">
-                <span>I understand and agree with the <a class="font-bold underline text-emerald-800" href="https://bstm-9m6x.onrender.com/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a class="font-bold underline text-emerald-800" href="https://bstm-9m6x.onrender.com/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+                <span>I understand and agree with the <a class="font-bold underline text-emerald-800" href="/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a class="font-bold underline text-emerald-800" href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
               </label>
             </div>
           </div>

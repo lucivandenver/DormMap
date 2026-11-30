@@ -69,7 +69,7 @@
 
         <label class="tenant-setup-terms">
           <input type="checkbox" name="acceptTerms" value="on" required {{#if values.acceptTerms}}checked{{/if}}>
-          <span>I agree to the <a href="https://bstm-9m6x.onrender.com/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="https://bstm-9m6x.onrender.com/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
+          <span>I agree to the <a href="/terms" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="/privacy" target="_blank" rel="noopener">Privacy Policy</a>.</span>
         </label>
         <p id="tenantSetupError" class="registration-submit-status" data-state="error" role="alert" {{#unless error}}hidden{{/unless}}>{{error}}</p>
         <button class="tenant-setup-submit" type="submit">
