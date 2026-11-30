@@ -6,6 +6,7 @@ import { User } from '../models/userModel.js';
 import { BoardingHouse, OwnerRoom, OwnerPayment, OwnerTenant } from '../models/ownerModels.js';
 import { TenantApplication } from '../models/tenantModels.js';
 import { ownerPaymentConfig, usesPaymentQr } from './ownerPaymentConfig.js';
+import { paymentReference } from './paymentReference.js';
 
 export const reservationRequested = body => body.reserveRoom === 'on' || body.reserveRoom === true;
 export const reservationTransaction = { isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED };
@@ -69,10 +70,7 @@ export async function reservationFields(user, details, body, transaction) {
   if (!quote.payment.methods.includes(method)) reject('Choose a payment method accepted by this property.');
   let reference = null;
   if (usesPaymentQr(method)) {
-    reference = typeof body.reservationReference === 'string' ? body.reservationReference.trim() : '';
-    if (method === 'GCash' ? !/^\d{13}$/.test(reference) : !/^[a-z0-9]{1,100}$/i.test(reference)) {
-      reject(method === 'GCash' ? 'Enter the 13-digit GCash reference number.' : 'Enter the letters or numbers from your QR Ph reference.');
-    }
+    reference = paymentReference(body.reservationReference, method, { alphanumeric: true });
     await assertReservationReferenceAvailable(quote.owner.id, method, reference, transaction);
     const bill = await OwnerPayment.findOne({ where: { ownerId: quote.owner.id, [Op.or]: [
       { method, reference }, { status: 'pending', submittedMethod: method, submittedReference: reference,

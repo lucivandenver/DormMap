@@ -23,9 +23,9 @@
   <script src="/js/owner-room-plan.js" defer></script>
   <script src="/js/registration-files.js" defer></script>
   <script src="/js/password-visibility.js" defer></script>
-  <script src="/js/room-details.js?v=4"></script>
+  <script src="/js/room-details.js?v=5"></script>
   <script src="/js/property-reviews.js"></script>
-  <script src="/js/reservation-fields.js"></script>
+  <script src="/js/reservation-fields.js?v=2"></script>
   <!-- PWA Manifest & App Icons -->
   <link rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#007a64">

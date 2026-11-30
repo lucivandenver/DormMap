@@ -3454,8 +3454,12 @@
   function updatePaymentReviewDecision() {
     const decline = paymentReview.elements.decision.value === 'decline';
     const reference = paymentReview.elements.reference;
-    reference.required = !decline && ['GCash', 'QR Ph'].includes(paymentReview.elements.method.value);
+    const method = paymentReview.elements.method.value;
+    reference.required = !decline && ['GCash', 'QR Ph'].includes(method);
     reference.disabled = !reference.required;
+    reference.inputMode = method === 'GCash' ? 'numeric' : 'text';
+    if (method === 'GCash') reference.pattern = '[0-9]+';
+    else reference.removeAttribute('pattern');
     paymentReview.querySelector('[data-review-reference]').hidden = !reference.required;
     paymentReview.elements.method.disabled = decline;
     paymentReview.elements.amountPaid.disabled = decline;

@@ -547,8 +547,11 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const ownerCookie = await login(owner.email);
       assert.equal(applicant.selectedBoardingHouse, null);
       const browse = async () => (await (await request('/tenant-dashboard/api/browse-boarding-houses', applicantCookie)).json()).boardingHouses;
-      assert.equal((await browse()).find(item => item.id === key).hasActiveApplicationWithOwner, false);
-      const values = { ownerId: owner.id, boardingHouseName: house.name, establishmentId: house.id };
+      const preferredRoom = await OwnerRoom.create({ ownerId: owner.id, boardingHouseId: house.id, roomNumber: 'Inquiry room', rentalPrice: 1800 });
+      const listing = (await browse()).find(item => item.id === key);
+      assert.equal(listing.hasActiveApplicationWithOwner, false);
+      assert.ok(listing.availableRooms.some(room => room.id === preferredRoom.id));
+      const values = { ownerId: owner.id, boardingHouseName: house.name, establishmentId: house.id, requestedRoomId: preferredRoom.id };
       const responses = await Promise.all(Array.from({ length: 3 }, () => {
         const form = new FormData();
         for (const [name, value] of Object.entries(values)) form.set(name, value);
@@ -557,6 +560,9 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.deepEqual(responses.map(response => response.status).sort(), [201, 409, 409]);
       const where = { ownerId: owner.id, tenantId: applicant.id, status: 'pending_owner' };
       assert.equal(await TenantApplication.count({ where }), 1);
+      assert.match((await TenantApplication.findOne({ where })).preferredRoomLabel, /Inquiry room/);
+      assert.equal((await preferredRoom.reload()).availableSlots, 1);
+      await preferredRoom.destroy();
       const otherBranch = await BoardingHouse.create({ ownerId: owner.id, name: 'Second Inquiry Branch', approvalStatus: 'approved', barangay: 'Orconuma', floorCount: 1 });
       try {
         const listings = await browse();
@@ -617,20 +623,21 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         amount: 250, baseAmount: 250, status: 'PENDING'
       });
       const pay = `/tenant-dashboard/api/payments/${bill.id}/submit`;
+      const shortReference = '001234567890';
       const fields = new FormData();
       fields.set('method', 'GCash');
-      fields.set('reference', '0123456789012');
+      fields.set('reference', shortReference);
       fields.set('paidDate', history.today);
       fields.set('notes', 'Rent paid in advance.');
       fields.set('proof', new Blob([png], { type: 'image/png' }), 'proof.png');
       assert.equal((await request(pay, unrelatedCookie, { method: 'POST', body: fields })).status, 404);
-      for (const invalid of ['123456789012', '12345678901234', 'A123456789012']) {
+      for (const invalid of ['', 'A123456789012', '1'.repeat(101)]) {
         fields.set('reference', invalid);
         const rejected = await request(pay, tenantCookie, { method: 'POST', body: fields });
         assert.equal(rejected.status, 422);
-        assert.match((await rejected.json()).error, /13-digit GCash/);
+        assert.match((await rejected.json()).error, /digits from your GCash receipt/);
       }
-      fields.set('reference', '0123456789012');
+      fields.set('reference', shortReference);
       const payment = await request(pay, tenantCookie, { method: 'POST', body: fields });
       assert.equal(payment.status, 200, await payment.clone().text());
       const submitted = await payment.json();
@@ -640,7 +647,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal(submission.reviewStatus, 'submitted');
       assert.equal(submission.submissionNotes, 'Rent paid in advance.');
       assert.equal(submission.submittedPaidDate, history.today);
-      assert.equal(submission.submittedReference, '0123456789012');
+      assert.equal(submission.submittedReference, shortReference);
       assert.equal((await request(submission.paymentProofUrl, ownerCookie)).status, 200);
       assert.equal((await request(submission.paymentProofUrl, unrelatedCookie)).status, 404);
       assert.equal((await request(pay, tenantCookie, { method: 'POST', body: fields })).status, 409);
@@ -703,7 +710,9 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       }
       await checkBalance(40, 60);
       assert.equal((await confirmInstallment(resubmission)).status, 409);
-      for (const [method, reference, confirmedTotal] of [['GCash', '9876543210123', 70], ['QR Ph', `QRPH${suffix}`, 100]]) {
+      const gcashReference = '0098765432101234567890';
+      const qrPhReference = '0011298765432100123456789';
+      for (const [method, reference, confirmedTotal] of [['GCash', gcashReference, 70], ['QR Ph', qrPhReference, 100]]) {
         fields.set('method', method);
         fields.set('reference', reference);
         fields.set('amountPaid', '61');
@@ -716,7 +725,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const settledBill = await OwnerPayment.findByPk(cashBill.id);
       assert.equal(settledBill.status, 'paid');
       assert.deepEqual(settledBill.installments.map(({ method, amount, reference }) => [method, amount, reference]), [
-        ['Cash', 40, null], ['GCash', 30, '9876543210123'], ['QR Ph', 30, `QRPH${suffix}`]
+        ['Cash', 40, null], ['GCash', 30, gcashReference], ['QR Ph', 30, qrPhReference]
       ]);
       assert.equal((await request('/api/payments/qrph/create', tenantCookie, json('POST', {}))).status, 410);
     });
@@ -1695,9 +1704,10 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
 
       const signup = new FormData();
       const email = `reservation-signup-${suffix}@example.test`;
+      const gcashReservationReference = '00012345678901234567890';
       for (const [field, value] of Object.entries({ accountType: 'tenant', fullName: 'Reservation Applicant', email, password: fixturePassword,
         confirmPassword: fixturePassword, acceptTerms: 'on', selectedBoardingHouse: `bh-${property.id}`, requestedRoomId: String(bedspace.id),
-        reserveRoom: 'on', reservationFee: '400', reservationPaidAmount: '375.25', reservationMethod: 'GCash', reservationReference: '0123456789012' })) signup.set(field, value);
+        reserveRoom: 'on', reservationFee: '400', reservationPaidAmount: '375.25', reservationMethod: 'GCash', reservationReference: gcashReservationReference })) signup.set(field, value);
       signup.set('reservationProof', new Blob([qr.buffer], { type: qr.mimetype }), 'payment.jpg');
       signup.set('validIdPicture', new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'id.pdf');
       const signupResult = await request('/register', null, { method: 'POST', body: signup });
@@ -1705,7 +1715,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const applicant = await User.findOne({ where: { email } });
       ids.push(applicant.id);
       const app = await TenantApplication.findOne({ where: { tenantId: applicant.id, ownerId: propertyOwner.id } });
-      assert.equal(app.reservationReference, '0123456789012');
+      assert.equal(app.reservationReference, gcashReservationReference);
       assert.equal(Number(app.reservationSubmittedAmount), 375.25);
       assert.equal(Number(app.reservationFee), 400);
       const pending = (await (await request('/owner-dashboard/api/pending-applications', ownerCookie)).json()).data;
@@ -1729,7 +1739,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal(bedspace.availableSlots, 1);
       const listing = (await (await request('/api/boarding-houses')).json()).find(item => item.id === `bh-${property.id}`);
       assert.equal(listing.roomInventory.find(item => item.id === bedspace.id).reservedForTenants, 1);
-      assert.ok(!JSON.stringify(listing).includes('0123456789012'));
+      assert.ok(!JSON.stringify(listing).includes(gcashReservationReference));
       const applicantCookie = await login(applicant.email);
       assert.equal((await request(`/tenant-dashboard/api/applications/${app.id}/confirm`, applicantCookie, { method: 'POST' })).status, 200);
       assert.equal((await bedspace.reload()).reservationSlots, 0);
@@ -1808,7 +1818,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       ids.push(inquiryUser.id);
       const inquirer = await login(inquiryUser.email);
       const baseInquiry = { ownerId: propertyOwner.id, boardingHouseName: property.name, establishmentId: property.id,
-        requestedRoomId: otherRoom.id, reserveRoom: true, reservationFee: '600', reservationMethod: 'QR Ph', reservationReference: 'QR35A' };
+        requestedRoomId: otherRoom.id, reserveRoom: true, reservationFee: '600', reservationMethod: 'QR Ph', reservationReference: 'QR000001234567890ABC35A' };
       assert.equal((await request('/tenant-dashboard/api/applications', inquirer, post({ ...baseInquiry, requestedRoomId: bedspace.id, reservationFee: '999' }))).status, 409);
       const multipart = fields => {
         const body = new FormData();
@@ -1821,6 +1831,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal(inquiryResponse.status, 201, await inquiryResponse.clone().text());
       const { application: inquiry } = await inquiryResponse.json();
       assert.match(inquiry.preferredRoomLabel, /Whole 4/);
+      assert.equal(inquiry.reservationReference, baseInquiry.reservationReference);
       assert.equal(Number(inquiry.reservationSubmittedAmount), 600.5);
       assert.equal((await request(inquiry.reservationProofUrl, inquirer)).status, 200);
       assert.equal((await request(`/owner-dashboard/api/pending-applications/${inquiry.id}/approve-reservation`, ownerCookie, post({ paymentChecked: true }))).status, 200);

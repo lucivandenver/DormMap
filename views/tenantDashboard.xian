@@ -674,10 +674,12 @@
 
           <!-- Filters Bar -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-2xl border border-slate-200/60">
-            <div class="relative sm:col-span-2">
-              <input type="text" id="browseSearchInput" oninput="filterBrowseListings()" placeholder="Search boarding house name, owner, or landmark..." class="w-full pl-9 pr-4 py-2.5 bg-white rounded-xl text-xs border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20">
-              <svg class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
-            </div>
+            <form id="browseSearchForm" role="search" aria-label="Find a boarding house" class="relative flex min-w-0 gap-2 sm:col-span-2">
+              <label for="browseSearchInput" class="sr-only">Search boarding houses</label>
+              <input type="search" id="browseSearchInput" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="browseSearchSuggestions" autocomplete="off" placeholder="Name, owner, or landmark" class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600/20">
+              <button type="submit" class="shrink-0 rounded-xl bg-emerald-950 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-800">Search</button>
+              <ul id="browseSearchSuggestions" role="listbox" aria-label="Matching boarding houses" hidden class="absolute inset-x-0 top-full z-20 mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-lg"></ul>
+            </form>
             <div>
               <select id="browseBarangayFilter" onchange="filterBrowseListings()" class="w-full px-3 py-2.5 bg-white rounded-xl text-xs font-semibold border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20">
                 <option value="all">All Barangays</option>
@@ -732,7 +734,7 @@
 
           <!-- Boarding House Cards Grid -->
           <div class="space-y-3">
-            <h3 class="text-sm font-black text-slate-900">Registered Boarding Houses</h3>
+            <h3 id="browseDormsHeading" tabindex="-1" class="scroll-mt-24 text-sm font-black text-slate-900">Registered Boarding Houses</h3>
             <div id="browseDormsGrid" data-paginate class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               <p class="text-xs text-slate-400 italic col-span-full py-8 text-center">Loading boarding houses...</p>
             </div>
@@ -1099,13 +1101,13 @@
           <div class="flex justify-between text-[11px]"><span class="text-slate-500 font-medium">Estimated Rent Range:</span><span id="inquiryPriceRange" class="font-bold text-emerald-800">—</span></div>
         </div>
 
-        <fieldset id="inquiryApplicationFields" class="space-y-3.5">
-          <div>
-            <label for="inquiryRoomType" class="block font-bold text-slate-700 mb-1">Preferred room or bedspace</label>
-            <select id="inquiryRoomType" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 text-xs font-semibold bg-white text-slate-800">
-              <option value="">No preference</option>
-            </select>
-          </div>
+        <div>
+          <label for="inquiryRoomType" class="block font-bold text-slate-700 mb-1">Preferred room or bedspace</label>
+          <select id="inquiryRoomType" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-600/20 text-xs font-semibold bg-white text-slate-800">
+            <option value="">No preference</option>
+          </select>
+        </div>
+        <fieldset id="inquiryReservationFields">
           {{> reservationFields}}
         </fieldset>
         <p id="inquiryFormError" class="text-sm text-rose-800" role="alert" hidden></p>
@@ -1134,7 +1136,7 @@
   <p class="text-xs text-slate-500 mb-4">Prices and availability are from the latest refresh. Confirm details with the owner before applying.</p>
   <div style="overflow-x:auto"><table id="dormCompareTable" style="width:100%;border-collapse:collapse;text-align:left;font-size:13px"></table></div>
 </dialog>
-<dialog id="tenantBranchGallery" aria-labelledby="tenantBranchGalleryTitle" class="w-[calc(100%_-_2rem)] max-w-xl rounded-2xl p-4 shadow-xl">
+<dialog id="tenantBranchGallery" aria-labelledby="tenantBranchGalleryTitle" class="m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-xl overflow-y-auto rounded-2xl p-4 shadow-xl">
   <header class="flex items-center justify-between gap-3 pb-3">
     <h2 id="tenantBranchGalleryTitle" class="font-bold text-slate-900"></h2>
     <form method="dialog"><button class="rounded-lg border px-3 py-2 text-sm">Close</button></form>
@@ -1151,10 +1153,17 @@
     <span id="tenantBranchGalleryCount" class="text-xs text-slate-500"></span>
     <button type="button" id="tenantBranchGalleryNext" class="rounded-lg border px-3 py-2 text-sm">Next</button>
   </div>
+  <div id="tenantBranchRooms" class="mt-4"></div>
+  <div class="mt-4 flex flex-wrap items-end gap-2">
+    <label for="tenantBranchRoomPreference" class="min-w-0 flex-1 text-sm font-semibold text-slate-700">Preferred room or bedspace
+      <select id="tenantBranchRoomPreference" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"></select>
+    </label>
+    <button type="button" id="tenantBranchInquire" class="rounded-lg bg-emerald-950 px-4 py-2 text-sm font-bold text-white">Inquire</button>
+  </div>
 </dialog>
 <style>#tenantBranchGallery::backdrop,#dormCompareDialog::backdrop{background:rgba(15,23,42,.55)}#dormCompareTable th,#dormCompareTable td{padding:12px;min-width:150px;border:1px solid #e2e8f0;vertical-align:top;overflow-wrap:anywhere}#dormCompareTable th{background:#ecfdf5;color:#023020}button:disabled{cursor:not-allowed}</style>
 <script src="/js/branch-gallery.js"></script>
-<script src="/js/tenant-dorm-browser.js?v=6"></script>
+<script src="/js/tenant-dorm-browser.js?v=7"></script>
 <script>
   window.currentUserId = Number("{{userId}}") || 0;
   let paymentHistoryChart = null;
@@ -1590,31 +1599,13 @@
     const reference = rentPaymentForm.elements.reference;
     const gcash = method === 'GCash';
     reference.inputMode = gcash ? 'numeric' : 'text';
-    reference.maxLength = gcash ? 13 : 100;
-    if (gcash) reference.pattern = '[0-9]{13}';
+    if (gcash) reference.pattern = '[0-9]+';
     else reference.removeAttribute('pattern');
     document.getElementById('rentReferenceHint').textContent = gcash
-      ? 'Enter exactly 13 digits from your GCash receipt.'
-      : 'Enter the letters and numbers shown on your QR Ph receipt.';
-    cleanGcashReference();
+      ? 'Enter the digits from your GCash receipt.'
+      : 'Enter the reference shown on your QR Ph receipt.';
   }
 
-  function cleanGcashReference() {
-    if (rentPaymentForm.elements.method.value !== 'GCash') return;
-    const reference = rentPaymentForm.elements.reference;
-    const digits = reference.value.replace(/[^0-9]/g, '').slice(0, 13);
-    if (reference.value !== digits) reference.value = digits;
-  }
-
-  rentPaymentForm.elements.reference.addEventListener('input', cleanGcashReference);
-  rentPaymentForm.elements.reference.addEventListener('paste', event => {
-    if (rentPaymentForm.elements.method.value !== 'GCash' || !event.clipboardData) return;
-    const field = event.currentTarget;
-    const digits = event.clipboardData.getData('text').replace(/[^0-9]/g, '');
-    event.preventDefault();
-    field.setRangeText(digits, field.selectionStart, field.selectionEnd, 'end');
-    cleanGcashReference();
-  });
   rentPaymentForm.elements.method.addEventListener('change', updateRentPaymentMethod);
 
   function openRentPayment(id) {
@@ -1916,11 +1907,13 @@
   let inquiryReservationOnly;
   let inquiryFollowUp;
 
-  inquiryRoom.addEventListener('change', () => {
+  function updateInquiryReservation() {
+    if (inquiryFollowUp) return;
     inquiryReservation.select(inquiryListing.establishmentId ? inquiryListing.id : '', inquiryRoom.value, { activate: inquiryReservationOnly });
-  });
+  }
+  inquiryRoom.addEventListener('change', updateInquiryReservation);
 
-  function openInquiryModal(item, reservationOnly = false) {
+  function openInquiryModal(item, reservationOnly = false, roomId = '') {
     if (inquirySubmit.disabled || inquiryDialog.open) return;
     inquiryListing = item;
     inquiryReservationOnly = reservationOnly;
@@ -1932,14 +1925,15 @@
     document.getElementById('inquiryLocation').innerText = item.address || '—';
     document.getElementById('inquiryPriceRange').innerText = item.rentalPriceMin == null ? 'Ask the owner'
       : `₱${Number(item.rentalPriceMin).toLocaleString()} – ₱${Number(item.rentalPriceMax ?? item.rentalPriceMin).toLocaleString()} / month`;
-    const available = (item.roomInventory || []).filter(room => room.status === 'available' && Number(room.availableSlots) > 0);
-    inquiryRoom.replaceChildren(new Option(reservationOnly ? 'Choose a room' : 'No preference', ''), ...available.map(room =>
-      new Option([`Room ${room.roomNumber}`, room.floor, room.roomType].filter(Boolean).join(' · '), room.id)));
+    window.DormRoomDetails.fillPreference(inquiryRoom, item.roomInventory, {
+      placeholder: reservationOnly ? 'Choose a room' : 'No preference', roomId
+    });
     inquiryRoom.required = reservationOnly;
     inquiryReservation.select('', '');
-    const applicationFields = document.getElementById('inquiryApplicationFields');
-    applicationFields.hidden = inquiryFollowUp;
-    applicationFields.disabled = inquiryFollowUp;
+    const reservationFields = document.getElementById('inquiryReservationFields');
+    reservationFields.hidden = inquiryFollowUp;
+    reservationFields.disabled = inquiryFollowUp;
+    updateInquiryReservation();
     inquiryMessage.value = '';
     inquiryMessage.required = inquiryFollowUp;
     document.getElementById('inquiryHint').textContent = inquiryFollowUp
@@ -1970,9 +1964,11 @@
       const { ownerId, establishmentId, name } = inquiryListing;
       let res;
       if (inquiryFollowUp) {
+        const property = window.dormMapListingTitle(inquiryListing);
+        const preference = inquiryRoom.value ? `\nPreferred room: ${inquiryRoom.selectedOptions[0].textContent}` : '';
         res = await fetch('/tenant-dashboard/api/messages', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ownerId, message, subject: `Inquiry - ${window.dormMapListingTitle(inquiryListing)}`.slice(0, 255) })
+          body: JSON.stringify({ ownerId, message: `${property}${preference}\n\n${message}`, subject: `Inquiry - ${property}`.slice(0, 255) })
         });
       } else {
         const body = new FormData();

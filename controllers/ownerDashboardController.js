@@ -7,7 +7,8 @@ import { groupIncome, incomeAnalytics, incomeEntries } from '../services/incomeR
 import { isReportDay } from '../services/reportCalendar.js';
 import { capsRentPaymentAtBalance, positivePaymentAmount, rentBillTotal, rentBillRemaining, rentBillOutstanding, rentBillPaid, rentInstallment } from '../services/paymentAmounts.js';
 import { PAYMENT_QR_FIELDS, ownerPaymentConfig, ownerPaymentQr, usesPaymentQr, validatePaymentMethods } from '../services/ownerPaymentConfig.js';
-import { assertCurrentSubmission, assertNoOnlineCheckout, assertReferenceAvailable, manilaToday, notifyPaymentReview, paymentNotes, paymentReference, prepareManualConfirmation, validatePaidDate } from '../services/manualPaymentService.js';
+import { assertCurrentSubmission, assertNoOnlineCheckout, assertReferenceAvailable, manilaToday, notifyPaymentReview, paymentNotes, prepareManualConfirmation, validatePaidDate } from '../services/manualPaymentService.js';
+import { paymentReference } from '../services/paymentReference.js';
 import { createTenantApplication, closeDuplicatePendingApplications } from '../services/tenantApplicationService.js';
 import { storeReviewFile } from '../services/reviewFileService.js';
 import { GALLERY_CATEGORIES, saveGallerySlot, storePropertyPhoto } from '../services/propertyPhotoService.js';

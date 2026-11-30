@@ -17,7 +17,7 @@
     <div class="space-y-2" data-reserve-qr-fields hidden>
       <img data-reserve-qr class="mx-auto h-36 max-w-full rounded-lg bg-white object-contain" alt="Owner’s reservation payment QR code" hidden>
       <label class="block font-semibold">Transaction reference
-        <input name="reservationReference" data-reserve-reference value="{{selection.reservationReference}}" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2" autocomplete="off">
+        <input name="reservationReference" data-reserve-reference value="{{selection.reservationReference}}" maxlength="100" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2" autocomplete="off">
       </label>
       <small class="text-slate-600" data-reserve-reference-hint></small>
     </div>
