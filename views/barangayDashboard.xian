@@ -1,4 +1,5 @@
 {{> head}}
+<link rel="stylesheet" href="/css/admin-overview.css?v=2">
 <link rel="stylesheet" href="/css/report-analytics.css?v=4">
 <script src="/js/report-analytics.js?v=4"></script>
 <link rel="stylesheet" href="/css/report-print.css">
@@ -157,12 +158,12 @@
   </aside>
 
   <!-- Main Content Wrapper -->
-  <main class="px-4 pb-12 pt-20 lg:ml-64 lg:px-8">
+  <main id="barangayMain" class="px-4 pb-12 pt-20 lg:ml-64 lg:px-8">
     <div id="portalFeedback" class="hidden" role="status"></div>
     <script src="/js/document-preview.js"></script>
-    <div class="mx-auto max-w-7xl">
+    <div id="barangayContent" class="mx-auto max-w-7xl">
       <!-- Title Header -->
-      <div class="mb-6 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-4">
+      <div id="barangayPageHeader" class="mb-6 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-4">
         <div>
           <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Jurisdiction Management</span>
           <h1 id="title" class="text-2xl font-black text-slate-950 sm:text-3xl">Dashboard</h1>
@@ -377,21 +378,33 @@
         </div>
       </section>
 
-      <!-- PANEL 10: OPENSTREETMAP MONITORING -->
-      <section data-panel="map" class="hidden">
-        <div class="rounded-2xl bg-white p-4 shadow-xs border border-slate-100">
-          <div class="mb-3 flex flex-wrap items-center justify-between px-2 gap-2">
-            <div>
-              <h2 class="font-bold text-slate-900">Barangay Boarding House Map</h2>
-              <p class="text-xs text-slate-500">Interactive OpenStreetMap display of geolocated establishments in your jurisdiction</p>
-            </div>
-            <div class="flex items-center gap-3 text-xs font-medium text-slate-600">
-              <span class="inline-flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-emerald-600"></span> Active</span>
-              <span class="inline-flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-amber-500"></span> Pending</span>
-              <span class="inline-flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-rose-600"></span> Suspended</span>
-            </div>
-          </div>
-          <div id="barangayMap" class="h-[580px] rounded-xl border border-slate-200"></div>
+      <section data-panel="map" class="hidden" aria-label="Barangay Maps">
+        <div id="barangayMap">
+          <details id="barangayMapTools" class="admin-map-tools" open>
+            <summary>Map filters</summary>
+            <form id="barangayMapFilters" class="admin-map-filters barangay-map-filters">
+              <input name="query" type="search" class="field" aria-label="Search boarding houses" placeholder="Search boarding house, owner, or sitio...">
+              <select name="status" class="field" aria-label="Listing status">
+                <option value="">All Statuses</option><option value="approved">Approved</option><option value="pending">Pending</option>
+                <option value="suspended">Suspended</option><option value="unregistered">Unregistered</option><option value="rejected">Rejected</option>
+              </select>
+              <select name="sitio" class="field" aria-label="Sitio"><option value="">All Sitios</option></select>
+              <div class="admin-map-actions">
+                <button type="submit" class="button">Filter</button>
+                <button type="reset" class="button secondary">Reset</button>
+                <button type="button" class="button secondary" onclick="loadMap()">Refresh Pins</button>
+              </div>
+            </form>
+            <ul class="admin-map-legend" aria-label="Pin colors">
+              <li><span class="admin-map-dot" data-status="approved"></span> Active House</li>
+              <li><span class="admin-map-dot" data-status="pending"></span> Pending House</li>
+              <li><span class="admin-map-dot" data-status="suspended"></span> Suspended / Unregistered / Rejected</li>
+            </ul>
+          </details>
+          <dl id="barangayMapStats" class="admin-map-stats" aria-label="Visible map totals">
+            <div><span aria-hidden="true">🏠</span><dt>Boarding Houses</dt><dd id="barangayMapHouses">0</dd></div>
+            <div><span aria-hidden="true">🛏️</span><dt>Available Rooms</dt><dd id="barangayMapRooms">0</dd></div>
+          </dl>
         </div>
       </section>
 
@@ -809,6 +822,11 @@ async function req(url, opt = {}) {
 }
 
 function show(view) {
+  const showMap = view === 'map';
+  const main = document.getElementById('barangayMain');
+  if (showMap && !main.classList.contains('admin-show-map')) window.scrollTo(0, 0);
+  main.classList.toggle('admin-show-map', showMap);
+  document.getElementById('barangayPageHeader').classList.toggle('hidden', showMap);
   document.querySelectorAll('[data-panel]').forEach(e => e.classList.toggle('hidden', e.dataset.panel !== view));
   document.querySelectorAll('.nav').forEach(e => e.classList.toggle('active', e.dataset.view === view));
   document.getElementById('title').textContent = labels[view] || 'Dashboard';
@@ -1350,6 +1368,7 @@ async function loadHouses() {
             <option value="${x.publicMapUnregistered ? 'registered' : 'unregistered'}">${x.publicMapUnregistered ? 'Mark registered' : 'Mark unregistered'}</option>
             ${x.publicMapUnregistered ? `<option value="${x.publicMapPublished ? 'hide' : 'publish'}">${x.publicMapPublished ? 'Hide red pin' : 'Publish red pin'}</option>` : ''}
           </select>
+          ${x.deleteConfirmationName ? `<button type="button" class="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-50" data-delete-owner="${Number(x.id)}" data-owner-name="${esc(x.deleteConfirmationName)}">Delete account</button>` : ''}
         </td>
       </tr>
       ${branchDetailRow(x.id, ownerBranches)}
@@ -1375,6 +1394,36 @@ async function loadHouses() {
 
 document.getElementById('refreshBarangayBranches').addEventListener('click', loadHouses);
 document.querySelector('[data-panel="houses"]').addEventListener('click', async event => {
+  const remove = event.target.closest('[data-delete-owner]');
+  if (remove) {
+    const { deleteOwner, ownerName } = remove.dataset;
+    const { isConfirmed, value } = await Swal.fire({
+      title: 'Permanently delete this account?',
+      text: 'This removes the owner, their boarding houses, and related records. This action cannot be undone.',
+      icon: 'warning',
+      input: 'text',
+      inputLabel: `Type ${ownerName} to confirm`,
+      inputValidator: value => value.trim() === ownerName ? undefined : `Enter ${ownerName} exactly.`,
+      showCancelButton: true,
+      confirmButtonText: 'Delete account',
+      confirmButtonColor: '#b91c1c',
+      focusCancel: true
+    });
+    if (!isConfirmed) return;
+    remove.disabled = true;
+    try {
+      const result = await req(`${api}/houses/${deleteOwner}/suspended-owner`, {
+        method: 'DELETE', body: JSON.stringify({ confirmation: value.trim() })
+      });
+      toast(result.message);
+      await loadHouses();
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      remove.disabled = false;
+    }
+    return;
+  }
   const toggle = event.target.closest('[data-branch-owner]');
   if (toggle) {
     const ownerId = toggle.dataset.branchOwner;
@@ -1497,32 +1546,69 @@ async function loadTenants() {
 
 // 10. MAP
 let barangayMapPins;
+let barangayMapProperties = [];
+const barangayMapFilters = document.getElementById('barangayMapFilters');
+const barangayMapTools = document.getElementById('barangayMapTools');
+
+function filterBarangayMap() {
+  const { query, status, sitio } = barangayMapFilters.elements;
+  const search = query.value.trim().toLowerCase();
+  const properties = barangayMapProperties.filter(property =>
+    (!search || [property.boardingHouseName, property.fullName, property.boardingHouseAddress, property.sitio]
+      .some(value => String(value || '').toLowerCase().includes(search))) &&
+    (!status.value || dormMapAdministrativeStatus(property) === status.value) &&
+    (!sitio.value || property.sitio.toLowerCase() === sitio.value.toLowerCase()));
+  barangayMapPins.clearLayers();
+  properties.forEach(property => {
+    const state = dormMapAdministrativeStatus(property);
+    const icon = dormMapPropertyPin(L, false, property);
+    icon.options.html.dataset.status = state;
+    L.marker([property.boardingHouseLatitude, property.boardingHouseLongitude], { icon, title: property.boardingHouseName })
+      .addTo(barangayMapPins).bindPopup(`<div class="p-1">
+        <span class="admin-map-dot" data-status="${state}" role="img" aria-label="${state}"></span>
+        <b class="text-emerald-800 text-sm">${esc(property.boardingHouseName)}</b><br>
+        <span class="text-xs text-slate-600">${esc(property.boardingHouseAddress || property.barangay)}</span><br>
+        <span class="text-xs text-slate-600">Owner: ${esc(property.fullName)}</span><br>
+        <span class="text-xs text-slate-600">Total rooms: <b>${Number(property.totalRooms)}</b></span><br>
+        <span class="text-xs text-slate-600">Contact: ${esc(property.contactNumber || '—')}</span>
+      </div>`);
+  });
+  document.getElementById('barangayMapHouses').textContent = properties.length;
+  document.getElementById('barangayMapRooms').textContent = properties.reduce((sum, property) => sum + Number(property.roomsAvailable), 0);
+  const bounds = barangayMapPins.getBounds();
+  if (bounds.isValid()) map.fitBounds(bounds, {
+    paddingTopLeft: [25, Math.min(barangayMapTools.offsetHeight + 30, map.getSize().y / 2)],
+    paddingBottomRight: [25, 100], maxZoom: 16, animate: false
+  });
+}
+
 async function loadMap() {
   try {
-    let d = await req(api + '/map-houses');
     if (!map) {
-      map = L.map('barangayMap').setView([12.7192, 121.4719], 13);
+      map = L.map('barangayMap', { zoomControl: false }).setView([12.7192, 121.4719], 13);
+      map.zoomControl = L.control.zoom({ position: 'bottomleft' }).addTo(map);
       dormMapFullMap(L, map, L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(map));
+      barangayMapPins = L.featureGroup().addTo(map);
+      barangayMapTools.open = !matchMedia('(max-width: 640px)').matches;
+      L.DomEvent.disableClickPropagation(barangayMapTools);
+      L.DomEvent.disableScrollPropagation(barangayMapTools);
+      L.DomEvent.disableClickPropagation(document.getElementById('barangayMapStats'));
+      barangayMapFilters.addEventListener('submit', event => {
+        event.preventDefault();
+        if (matchMedia('(max-width: 640px)').matches) barangayMapTools.open = false;
+        filterBarangayMap();
+      });
+      barangayMapFilters.addEventListener('reset', () => queueMicrotask(filterBarangayMap));
     }
-    if (!barangayMapPins) barangayMapPins = L.layerGroup().addTo(map);
-    barangayMapPins.clearLayers();
-    d.data.forEach(x => {
-      if (x.boardingHouseLatitude == null || x.boardingHouseLongitude == null) return;
-      let a = Number(x.boardingHouseLatitude), b = Number(x.boardingHouseLongitude);
-      if (Number.isFinite(a) && Number.isFinite(b)) {
-        L.marker([a, b], { icon: dormMapPropertyPin(L, x.publicMapUnregistered, x) }).addTo(barangayMapPins).bindPopup(`
-          <div class="p-1">
-            <b class="text-emerald-800 text-sm">${esc(x.boardingHouseName)}</b><br>
-            <span class="text-xs text-slate-600">Address: ${esc(x.boardingHouseAddress || x.barangay || '—')}</span><br>
-            <span class="text-xs text-slate-600">Owner: ${esc(x.fullName)}</span><br>
-            ${x.roomsAvailable == null ? '' : `<span class="text-xs text-slate-600">Vacant Rooms: <b>${x.roomsAvailable}</b> | Occupied: <b>${x.occupiedRooms ?? 0}</b></span><br>`}
-            <span class="text-xs text-slate-600">Contact: ${esc(x.contactNumber || '—')}</span><br>
-            <span class="badge status-${x.isSuspended ? 'suspended' : esc(x.applicationStatus)} mt-1">${x.isSuspended ? 'Suspended' : esc(x.applicationStatus)}</span>
-          </div>
-        `);
-      }
-    });
-    setTimeout(() => map.invalidateSize(), 150);
+    const { data, sitios } = await req(api + '/map-houses');
+    barangayMapProperties = data;
+    const sitio = barangayMapFilters.elements.sitio;
+    const selected = sitio.value;
+    sitio.replaceChildren(new Option('All Sitios', ''), ...sitios.map(name => new Option(name, name)));
+    if (sitios.includes(selected)) sitio.value = selected;
+    if (!document.getElementById('barangayMain').classList.contains('admin-show-map')) return;
+    map.invalidateSize();
+    filterBarangayMap();
   } catch (e) { toast(e.message, true); }
 }
 

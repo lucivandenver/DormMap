@@ -1,4 +1,5 @@
-import { publicDormListings } from '../services/landingService.js';
+import { administrativeProperties } from '../services/administrativeProperties.js';
+import { deleteSuspendedOwner, mayDeleteSuspendedOwner, suspendedOwnerConfirmation } from '../services/suspendedOwnerCleanup.js';
 import { isRequestTargeted } from '../services/dataRequestTargets.js';
 import { activityPage } from '../services/logPagination.js';
 import { storeReviewFile } from '../services/reviewFileService.js';
@@ -721,7 +722,18 @@ export const houses = async (req, res, next) => {
       attributes: { exclude: ['password', 'verificationToken'] }, 
       order: [['boardingHouseName', 'ASC']] 
     }); 
-    res.json({ data }); 
+    res.json({ data: data.map(owner => ({
+      ...owner.toJSON(), deleteConfirmationName: mayDeleteSuspendedOwner(owner) ? suspendedOwnerConfirmation : undefined
+    })) });
+  } catch (error) { next(error); }
+};
+
+export const removeSuspendedOwner = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(404).json({ error: 'Owner record not found.' });
+    await deleteSuspendedOwner(id, await barangayOf(req), req.body?.confirmation, req.session.userId);
+    res.json({ message: 'The suspended owner account was deleted.' });
   } catch (error) { next(error); }
 };
 
@@ -778,16 +790,29 @@ export const expiringNotifications = async (req, res, next) => {
 export const mapHouses = async (req, res, next) => {
   try {
     const barangay = await barangayOf(req);
-    const listings = (await publicDormListings()).filter(listing => listing.barangay === barangay &&
-      listing.latitude != null && listing.longitude != null);
-    res.json({ data: listings.map(listing => ({
-      id: listing.id, fullName: listing.fullName, profilePicture: listing.ownerProfilePicture,
-      boardingHouseName: listing.boardingHouseName, boardingHouseAddress: listing.boardingHouseAddress,
-      boardingHouseLatitude: listing.latitude, boardingHouseLongitude: listing.longitude,
-      roomsAvailable: listing.roomsAvailable, contactNumber: listing.contactNumber,
-      applicationStatus: listing.registrationStatus === 'registered' ? 'approved' : 'unregistered',
-      publicMapUnregistered: listing.registrationStatus === 'unregistered'
-    })) });
+    const houses = await BoardingHouse.findAll({ where: { barangay }, attributes: ['ownerId'], group: ['ownerId'], raw: true });
+    const owners = await User.findAll({
+      where: { accountType: 'boarding_house_owner', isArchived: false,
+        [Op.or]: [{ barangay }, { id: houses.map(house => house.ownerId) }] },
+      attributes: ['id', 'fullName', 'profilePicture', 'contactNumber', 'barangay', 'boardingHouseName', 'boardingHouseAddress',
+        'boardingHousePicture', 'boardingHouseLatitude', 'boardingHouseLongitude', 'mapPin', 'applicationStatus', 'isSuspended',
+        'publicMapUnregistered', 'publicMapPublished'], raw: true
+    });
+    const properties = await administrativeProperties(owners);
+    const sitioName = address => /\bsitio[.\s]+([^,;]+?)(?=\s+(?:brgy\.?|barangay|bongabong)\b|[,;]|$)/i.exec(address || '')?.[1].trim() || '';
+    const data = owners.flatMap(owner => {
+      if (owner.publicMapUnregistered && (!owner.publicMapPublished || owner.barangay !== barangay)) return [];
+      return properties.get(owner.id).filter(branch => branch.barangay === barangay && branch.latitude !== null).map(branch => ({
+        id: branch.id ? `bh-${branch.id}` : `owner-${owner.id}`, ownerId: owner.id, fullName: owner.fullName,
+        profilePicture: owner.profilePicture, contactNumber: owner.contactNumber, barangay,
+        boardingHouseName: branch.name, boardingHouseAddress: branch.address, sitio: sitioName(branch.address),
+        boardingHouseLatitude: branch.latitude, boardingHouseLongitude: branch.longitude,
+        roomsAvailable: branch.roomsAvailable, totalRooms: branch.totalRooms, branchStatus: branch.approvalStatus,
+        applicationStatus: owner.applicationStatus, isSuspended: owner.isSuspended, publicMapUnregistered: owner.publicMapUnregistered
+      }));
+    });
+    res.json({ data, sitios: [...new Map(data.filter(item => item.sitio).map(item =>
+      [item.sitio.toLowerCase(), item.sitio])).values()].sort((a, b) => a.localeCompare(b)) });
   } catch (error) { next(error); }
 };
 

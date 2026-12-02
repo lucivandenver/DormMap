@@ -308,6 +308,8 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const after = await (await request('/api/landing-data')).json();
       assert.equal(after.stats.activeTenants, before.stats.activeTenants + 1);
       assert.equal(after.stats.registeredHouses, after.listings.length);
+      assert.equal(after.stats.availableRooms, 1);
+      assert.ok(after.stats.boardingTypes >= 1);
       const place = await (await request('/api/map-place?' + new URLSearchParams({ kind: 'institution', name: `Review School ${suffix}` }))).json();
       assert.equal(place.latitude, 12.72);
       const page = await (await request('/')).text();
@@ -543,6 +545,63 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const barangayPins = await (await request('/barangay-dashboard/api/map-houses', officialCookie)).json();
       assert.ok(!barangayPins.data.some(item => item.id === `bh-${house.id}` || item.id === `owner-${owner.id}`));
       assert.equal((await request(`/admin/api/owners/${owner.id}/map-status`, adminCookie, patch('registered'))).status, 200);
+    });
+    await t.test('barangay maps use local sitios and the municipal map uses the saved barangay pin', async () => {
+      await Barangay.create({ name: official.barangay, latitude: 12.71, longitude: 121.42 });
+      await official.update({ mapPin: 'Lat 12.84, Lon 121.35' });
+      const branch = await BoardingHouse.create({
+        ownerId: owner.id, name: 'Sitio branch', barangay: official.barangay, address: 'Sitio Riverside, Bongabong',
+        latitude: 12.71, longitude: 121.42, approvalStatus: 'approved', declaredRooms: 4
+      });
+      const outside = await BoardingHouse.create({
+        ownerId: owner.id, name: 'Outside branch', barangay: 'Labasan', address: 'Sitio Hillside, Bongabong',
+        latitude: 12.74, longitude: 121.45, approvalStatus: 'approved'
+      });
+      try {
+        const local = await (await request('/barangay-dashboard/api/map-houses', await login(official.email))).json();
+        assert.deepEqual(local.sitios, ['Riverside']);
+        assert.equal(local.data.find(item => item.id === `bh-${branch.id}`).totalRooms, 4);
+        assert.ok(!local.data.some(item => item.id === `bh-${outside.id}`));
+        const municipal = await (await request('/admin/api/map-data', await login(admin.email))).json();
+        const pin = municipal.data.officials.find(item => item.id === official.id);
+        assert.deepEqual([Number(pin.lat), Number(pin.lng)], [12.71, 121.42]);
+      } finally { await branch.destroy(); await outside.destroy(); }
+    });
+    await t.test('confirmed deletion clears only the designated suspended owner and their linked records', async () => {
+      const [target, decoy] = await User.bulkCreate([
+        { fullName: 'Leomar Alido', email: `likuan-target-${suffix}@example.test`, password, accountType: 'boarding_house_owner',
+          barangay: official.barangay, boardingHouseName: 'A and D boarding house', boardingHouseAddress: 'Likuan', isSuspended: true },
+        { fullName: 'Different owner', email: `likuan-decoy-${suffix}@example.test`, password, accountType: 'boarding_house_owner',
+          barangay: official.barangay, boardingHouseName: 'A and D Apartment', boardingHouseAddress: 'Likuan', isSuspended: true }
+      ]);
+      ids.push(target.id, decoy.id);
+      const targetHouse = await BoardingHouse.create({ ownerId: target.id, name: target.boardingHouseName, barangay: official.barangay });
+      const otherHouse = await BoardingHouse.create({ ownerId: decoy.id, name: decoy.boardingHouseName, barangay: official.barangay });
+      const targetRoom = await OwnerRoom.create({ ownerId: target.id, boardingHouseId: targetHouse.id, roomNumber: 'L1', rentalPrice: 1000 });
+      const saved = await SavedDorm.create({ tenantId: second.id, listingKey: `bh-${targetHouse.id}` });
+      const selected = second.selectedBoardingHouse;
+      await second.update({ selectedBoardingHouse: saved.listingKey });
+      const officialCookie = await login(official.email);
+      const path = id => `/barangay-dashboard/api/houses/${id}/suspended-owner`;
+      const remove = (id, account, confirmation = 'Leomar Alido') => request(path(id), account, {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation })
+      });
+      try {
+        const { data: owners } = await (await request('/barangay-dashboard/api/houses', officialCookie)).json();
+        assert.equal(owners.find(item => item.id === target.id).deleteConfirmationName, 'Leomar Alido');
+        assert.equal(owners.find(item => item.id === decoy.id).deleteConfirmationName, undefined);
+        assert.equal((await remove(target.id, cookie)).status, 403);
+        assert.equal((await remove(target.id, officialCookie, 'wrong name')).status, 422);
+        assert.equal((await remove(decoy.id, officialCookie)).status, 404);
+        const deleted = await remove(target.id, officialCookie);
+        assert.equal(deleted.status, 200, await deleted.text());
+        for (const [Model, id] of [[User, target.id], [BoardingHouse, targetHouse.id], [OwnerRoom, targetRoom.id], [SavedDorm, saved.id]]) {
+          assert.equal(await Model.findByPk(id), null);
+        }
+        assert.ok(await User.findByPk(decoy.id));
+        assert.ok(await BoardingHouse.findByPk(otherHouse.id));
+        assert.equal((await User.findByPk(second.id)).selectedBoardingHouse, null);
+      } finally { await User.update({ selectedBoardingHouse: selected }, { where: { id: second.id } }); }
     });
     await t.test('concurrent inquiries create one application per tenant and owner', async () => {
       const applicant = await User.create({

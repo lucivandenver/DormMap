@@ -1,3 +1,4 @@
+import { administrativeProperties } from '../services/administrativeProperties.js';
 import { boardingHouseCoordinates } from '../services/dormListingService.js';
 import { BONGABONG_BARANGAY_COORDS } from '../config/bongabongBarangays.js';
 import { TenantApplication } from '../models/tenantModels.js';
@@ -13,7 +14,7 @@ import { branchNumbers, orderBranches, tenantBranchAssignments } from '../servic
 import { dormigoQuestionsKey, getDormigoQuestions, validateDormigoQuestions } from '../services/dormigoQuestionsService.js';
 import bcrypt from 'bcrypt';
 import { awaitingBploOwnerStatuses, submittedOwnerWhere } from '../services/registrationPolicy.js';
-import { municipalInventory, ownerRoomCounts } from '../services/inventorySummaryService.js';
+import { municipalInventory } from '../services/inventorySummaryService.js';
 import { setPublicMapStatus } from '../services/publicMapStatusService.js';
 import { publicDormListings } from '../services/landingService.js';
 import { broadcastEvent } from '../services/websocketService.js';
@@ -26,7 +27,7 @@ import {
   Announcement, BarangayNotification, BploDataRequest, BploDataSubmission, 
   BploPermitRenewal, BploSystemSetting 
 } from '../models/adminModels.js';
-import { BoardingHouse, OwnerNotification, OwnerRoom } from '../models/ownerModels.js';
+import { BoardingHouse, OwnerNotification } from '../models/ownerModels.js';
 import fs from 'fs';
 import path from 'path';
 import { buildConsolidatedMasterlistWorkbook, buildBarangayMasterlistWorkbook } from '../services/excelService.js';
@@ -958,42 +959,6 @@ export const listOwnerTenantAssignments = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-async function adminOwnerProperties(owners, includeRooms = false) {
-  const where = { ownerId: { [Op.in]: owners.map(owner => owner.id) } };
-  const [houses, rooms] = await Promise.all([
-    BoardingHouse.findAll({ where, attributes: ['id', 'ownerId', 'name', 'address', 'barangay', 'isPrimary', 'approvalStatus',
-      'picture', 'latitude', 'longitude', 'mapPin', 'rentPerRoom', 'rentPerHead', 'floorCount', 'declaredRooms'], raw: true }),
-    OwnerRoom.findAll({ where, attributes: ['id', 'ownerId', 'boardingHouseId', 'status', 'availableSlots',
-      ...(includeRooms ? ['roomNumber', 'floor', 'roomType', 'rentalBasis', 'rentalPrice', 'capacity', 'bedCount', 'genderPref'] : [])],
-      order: [['id', 'ASC']], raw: true })
-  ]);
-  return new Map(owners.map(owner => {
-    const branches = orderBranches(houses.filter(house => house.ownerId === owner.id));
-    const numbers = branchNumbers(branches);
-    const ownedRooms = rooms.filter(room => room.ownerId === owner.id);
-    const properties = branches.length ? branches : owner.boardingHouseName ? [null] : [];
-    return [owner.id, properties.map((house, index) => {
-      const main = index === 0;
-      const propertyRooms = ownedRooms.filter(room => !house || room.boardingHouseId === house.id || (main && room.boardingHouseId == null));
-      const counts = ownerRoomCounts(propertyRooms);
-      const coordinates = boardingHouseCoordinates(house);
-      const location = main && coordinates.latitude === null ? boardingHouseCoordinates({
-        latitude: owner.boardingHouseLatitude, longitude: owner.boardingHouseLongitude, mapPin: owner.mapPin
-      }) : coordinates;
-      return {
-        id: house?.id ?? null, number: numbers.get(house?.id) ?? 1,
-        name: house?.name || owner.boardingHouseName, address: house?.address || (main ? owner.boardingHouseAddress : null),
-        barangay: house?.barangay || owner.barangay, picture: house?.picture || (main ? owner.boardingHousePicture : null),
-        approvalStatus: house?.approvalStatus ?? null, ...location,
-        floorCount: house?.floorCount ?? null, declaredRooms: house?.declaredRooms ?? null,
-        totalRooms: counts.totalRooms || house?.declaredRooms || 0, roomsAvailable: counts.availableRooms,
-        ...(includeRooms && { rooms: propertyRooms, rentPerRoom: house?.rentPerRoom ?? (main ? owner.rentPerRoom : null),
-          rentPerHead: house?.rentPerHead ?? (main ? owner.rentPerHead : null) })
-      };
-    })];
-  }));
-}
-
 export const ownerApplicationDetails = async (req, res, next) => {
   try {
     const id = Number(req.params.id);
@@ -1003,7 +968,7 @@ export const ownerApplicationDetails = async (req, res, next) => {
         'boardingHouseLatitude', 'boardingHouseLongitude', 'mapPin', 'boardingHousePicture', 'rentPerRoom', 'rentPerHead',
         'supportingDocuments', 'validIdPicture', 'businessPermit', 'barangayClearance', 'rentalPermit', 'proofOfOwnership'], raw: true });
     if (!owner) return res.status(404).json({ error: 'Owner application not found.' });
-    const branches = (await adminOwnerProperties([owner], true)).get(id);
+    const branches = (await administrativeProperties([owner], true)).get(id);
     res.json({ data: { ...owner, branches } });
   } catch (error) { next(error); }
 };
@@ -1136,7 +1101,7 @@ export const adminMapData = async (req, res, next) => {
       })
     ]);
 
-    const properties = await adminOwnerProperties(rawOwners);
+    const properties = await administrativeProperties(rawOwners);
     const owners = rawOwners.flatMap(owner => {
       const [primary, ...branches] = properties.get(owner.id);
       if (!primary) return [];
@@ -1152,15 +1117,17 @@ export const adminMapData = async (req, res, next) => {
       }];
     });
 
-    const officials = rawOfficials.map(f => {
-      const plain = f.get({ plain: true });
-      const coords = resolveCoordinates(plain, 2);
-      return {
-        ...plain,
-        lat: coords.lat,
-        lng: coords.lng,
-        type: 'official'
-      };
+    const barangayKey = name => String(name || '').trim().toLowerCase();
+    const officialLocations = new Map(barangaysList.map(item => [barangayKey(item.name), boardingHouseCoordinates(item)]));
+    const referenceLocations = new Map(Object.entries(BONGABONG_BARANGAY_COORDS).map(([name, point]) => [barangayKey(name), point]));
+    const officials = rawOfficials.flatMap(official => {
+      const key = barangayKey(official.barangay);
+      const saved = officialLocations.get(key);
+      const location = saved?.latitude != null ? saved : boardingHouseCoordinates({ mapPin: official.mapPin });
+      const point = referenceLocations.get(key);
+      const lat = location.latitude ?? point?.lat;
+      const lng = location.longitude ?? point?.lng;
+      return lat == null || lng == null ? [] : [{ ...official.get({ plain: true }), lat, lng, type: 'official' }];
     });
 
     // Also attach standard Bongabong barangay reference list

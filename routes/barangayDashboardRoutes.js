@@ -35,6 +35,7 @@ router.get('/api/applications', controller.applications);
 router.patch('/api/applications/:id/review', controller.reviewApplication);
 router.patch('/api/houses/:id/map-status', controller.updatePublicMapStatus);
 router.get('/api/houses', controller.houses);
+router.delete('/api/houses/:id/suspended-owner', controller.removeSuspendedOwner);
 router.get('/api/permits', controller.permits);
 router.patch('/api/permits/:id', controller.updatePermit);
 router.get('/api/permit-alerts', controller.expiringNotifications);

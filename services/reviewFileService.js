@@ -10,7 +10,7 @@ import { User } from '../models/userModel.js';
 import { TenantApplication } from '../models/tenantModels.js';
 import { BoardingHouse, OwnerPayment } from '../models/ownerModels.js';
 
-const ReviewFile = sequelize.define('ReviewFile', {
+export const ReviewFile = sequelize.define('ReviewFile', {
   id: { type: DataTypes.CHAR(36), primaryKey: true },
   userId: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Users', key: 'id' }, onDelete: 'CASCADE' },
   filename: { type: DataTypes.STRING(255), allowNull: false },

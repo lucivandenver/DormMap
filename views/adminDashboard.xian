@@ -1,6 +1,6 @@
 {{> head}}
 <link rel="stylesheet" href="/css/report-analytics.css?v=4">
-<link rel="stylesheet" href="/css/admin-overview.css">
+<link rel="stylesheet" href="/css/admin-overview.css?v=2">
 <script src="/js/report-analytics.js?v=4"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -161,13 +161,9 @@
       <!-- VIEW 1: OVERVIEW -->
       <section data-view="overview" class="space-y-6">
         <div id="metricCards" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"></div>
-        <section aria-labelledby="accountOverviewHeading">
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 id="accountOverviewHeading" class="font-bold text-slate-900">Registered accounts</h2>
-            <a href="#registration_analytics" class="button secondary">View registered accounts</a>
-          </div>
-          <div id="registrationMetricCards" class="admin-account-metrics"></div>
-        </section>
+        <div class="flex justify-end">
+          <a href="#registration_analytics" class="button secondary">View registered accounts</a>
+        </div>
         <div class="portal-analytics-grid admin-analytics-grid" aria-label="System analytics">
           <div id="registrationChart"></div>
           <div id="permitChart"></div>
@@ -1061,15 +1057,6 @@ const registrationIcons = {
 };
 
 function renderOverviewRegistrations(registrations, format, renderChart) {
-  const cards = [['total', 'Registered accounts', registrations.total],
-    ...[...registrationRoleLabels].map(([key, label]) => [key, label, registrations.byRole[key] ?? 0])];
-  document.getElementById('registrationMetricCards').innerHTML = cards.map(([key, label, value]) => `
-    <div>
-      <span class="admin-account-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${registrationIcons[key]}</svg>
-      </span>
-      <div><p class="admin-account-label">${label}</p><p class="admin-account-count">${format(value)}</p></div>
-    </div>`).join('');
   const trend = registrations.trend.slice(-12);
   renderChart('registrationTrendChart', DormMapAnalytics.plot('Registration trend · up to 12 months',
     trend, [{ key: 'count', label: 'Registrations' }], format, trend.length > 1 ? 'line' : 'bar'));
@@ -1151,13 +1138,25 @@ async function loadOverview() {
       }
     };
 
-    document.getElementById('metricCards').innerHTML = Object.entries(metricConfigs).map(([k, cfg]) => `
+    const accounts = d.registrations;
+    const accountCards = [['total', 'Registered accounts', accounts.total],
+      ...[...registrationRoleLabels].map(([key, label]) => [key, label, accounts.byRole[key] ?? 0])];
+    const cards = [
+      ...accountCards.map(([key, label, value]) => ({
+        label, value: Number(value).toLocaleString('en-PH'),
+        icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${registrationIcons[key]}</svg>`
+      })),
+      ...Object.entries(metricConfigs).map(([key, config]) => ({
+        ...config, value: config.format ? config.format(d.cards[key] ?? 0) : d.cards[key] ?? 0
+      }))
+    ];
+    document.getElementById('metricCards').innerHTML = cards.map(cfg => `
       <article class="rounded-2xl bg-white p-4 shadow-xs border border-slate-100 hover:border-slate-200 transition-all flex items-center gap-3.5">
         <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-800 shrink-0">
           ${cfg.icon}
         </div>
         <div class="flex-1 min-w-0">
-          <p class="text-xl font-bold text-slate-900 tracking-tight leading-none">${cfg.format ? cfg.format(d.cards[k] ?? 0) : (d.cards[k] ?? 0)}</p>
+          <p class="text-xl font-bold text-slate-900 tracking-tight leading-none">${cfg.value}</p>
           <p class="text-xs font-medium text-slate-500 mt-1 truncate">${cfg.label}</p>
         </div>
       </article>
@@ -1248,14 +1247,6 @@ async function loadGisMap() {
   }
 }
 
-function gisHouseStatus(property) {
-  if (property.isSuspended || property.applicationStatus === 'suspended' || property.branchStatus === 'suspended') return 'suspended';
-  if (property.publicMapUnregistered) return 'unregistered';
-  if (property.applicationStatus === 'rejected' || property.branchStatus === 'rejected') return 'rejected';
-  return ['approved', 'approved_barangay'].includes(property.applicationStatus) &&
-    (!property.branchStatus || property.branchStatus === 'approved') ? 'approved' : 'pending';
-}
-
 function applyGisFilters(fitAll = false) {
   if (!gisMap || !gisMarkersLayer) return;
   gisMarkersLayer.clearLayers();
@@ -1296,7 +1287,7 @@ function applyGisFilters(fitAll = false) {
         return;
       }
 
-      const status = gisHouseStatus(o);
+      const status = dormMapAdministrativeStatus(o);
       if (statusFilter !== 'all' && status !== statusFilter) return;
       visibleHouses++;
       totalAvailableRooms += Number(o.roomsAvailable || 0);

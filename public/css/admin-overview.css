@@ -1,6 +1,6 @@
-#adminMain.admin-show-map { padding: 4rem 0 0; }
-.admin-show-map #adminContent { max-width: none; }
-#adminGisMap { position: relative; width: 100%; height: calc(100dvh - 4rem); min-height: 30rem; isolation: isolate; background: #e8eeeb; }
+:is(#adminMain, #barangayMain).admin-show-map { padding: 4rem 0 0; }
+.admin-show-map :is(#adminContent, #barangayContent) { max-width: none; }
+:is(#adminGisMap, #barangayMap) { position: relative; width: 100%; height: calc(100dvh - 4rem); min-height: 30rem; isolation: isolate; background: #e8eeeb; }
 
 .admin-map-tools, .admin-map-stats { position: absolute; z-index: 700; font: inherit; }
 .admin-map-tools {
@@ -22,12 +22,12 @@
 .admin-map-legend { display: flex; flex-wrap: wrap; gap: .35rem .9rem; margin-top: .55rem; color: #334155; font-size: .72rem; }
 .admin-map-legend li { display: inline-flex; align-items: center; gap: .35rem; }
 .admin-map-dot { display: inline-block; flex: none; width: .7rem; height: .7rem; border-radius: 50%; background: var(--admin-pin, #047857); }
-#adminGisMap [data-status="approved"] { --admin-pin: #047857; }
-#adminGisMap [data-status="pending"] { --admin-pin: #d97706; }
-#adminGisMap [data-status="suspended"], #adminGisMap [data-status="unregistered"], #adminGisMap [data-status="rejected"] { --admin-pin: #b91c1c; }
-#adminGisMap [data-status="official"] { --admin-pin: #0f766e; }
-#adminGisMap .dormmap-avatar-pin[data-status] { background: var(--admin-pin, #047857); }
-#adminGisMap .dormmap-avatar-pin[data-status]::after { border-top-color: var(--admin-pin, #047857); }
+:is(#adminGisMap, #barangayMap) [data-status="approved"] { --admin-pin: #047857; }
+:is(#adminGisMap, #barangayMap) [data-status="pending"] { --admin-pin: #d97706; }
+:is(#adminGisMap, #barangayMap) [data-status="suspended"], :is(#adminGisMap, #barangayMap) [data-status="unregistered"], :is(#adminGisMap, #barangayMap) [data-status="rejected"] { --admin-pin: #b91c1c; }
+:is(#adminGisMap, #barangayMap) [data-status="official"] { --admin-pin: #0f766e; }
+:is(#adminGisMap, #barangayMap) .dormmap-avatar-pin[data-status] { background: var(--admin-pin, #047857); }
+:is(#adminGisMap, #barangayMap) .dormmap-avatar-pin[data-status]::after { border-top-color: var(--admin-pin, #047857); }
 
 .admin-map-stats {
   inset: auto 4rem 2rem;
@@ -41,15 +41,9 @@
 .admin-map-stats span { grid-row: span 2; font-size: 1rem; }
 .admin-map-stats dt { grid-column: 2; grid-row: 2; color: #475569; font-size: .68rem; line-height: 1.15; }
 .admin-map-stats dd { grid-column: 2; grid-row: 1; color: #0f172a; font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
-#adminGisMap .leaflet-bottom.leaflet-right { z-index: 710; }
-#adminGisMap .dormmap-expand-map { margin-bottom: 4.75rem; }
+:is(#adminGisMap, #barangayMap) .leaflet-bottom.leaflet-right { z-index: 710; }
+:is(#adminGisMap, #barangayMap) .dormmap-expand-map { margin-bottom: 4.75rem; }
 
-.admin-account-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; }
-.admin-account-metrics > div { display: flex; align-items: center; gap: .6rem; background: #fff; padding: .7rem; border: 1px solid #e2e8f0; border-radius: .85rem; }
-.admin-account-icon { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: .6rem; background: #ecfdf5; color: #065f46; }
-.admin-account-icon svg { width: 1.1rem; height: 1.1rem; }
-.admin-account-label { color: #475569; font-size: .74rem; line-height: 1.2; }
-.admin-account-count { color: #0f172a; font-size: 1.15rem; font-weight: 800; }
 .admin-analytics-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
 .admin-analytics-grid .analytics-chart { padding: .85rem; }
 .admin-analytics-grid .analytics-plot svg { height: 9.75rem; }
@@ -63,5 +57,8 @@
   .admin-map-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-map-filters input, .admin-map-actions { grid-column: 1 / -1; }
   .admin-map-stats { inset-inline: 3.25rem .7rem; grid-template-columns: repeat(2, minmax(0, 1fr)); bottom: 3.5rem; }
-  #adminGisMap .dormmap-expand-map { margin-bottom: 9.75rem; }
+  :is(#adminGisMap, #barangayMap) .dormmap-expand-map { margin-bottom: 9.75rem; }
 }
+
+.barangay-map-filters { grid-template-columns: minmax(11rem, 2fr) repeat(2, minmax(8rem, 1fr)) auto; }
+@media (max-width: 800px) { .barangay-map-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .barangay-map-filters input, .barangay-map-filters .admin-map-actions { grid-column: 1 / -1; } }
