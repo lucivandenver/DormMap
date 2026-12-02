@@ -107,7 +107,7 @@
         return photo;
       }));
       details.querySelector('[data-details-summary]').textContent = [
-        house.propertyType, `${house.roomsAvailable ?? 0} available rooms`, window.dormMapCampusDistance(house)
+        house.propertyType, `${house.roomsAvailable ?? 0} available rooms`, window.dormMapCampusDistanceLabel(house)
       ].filter(Boolean).join(' · ');
       const description = details.querySelector('[data-details-description]');
       description.textContent = house.description || '';

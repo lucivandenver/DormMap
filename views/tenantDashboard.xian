@@ -1132,6 +1132,7 @@
     <button type="button" id="tenantBranchGalleryNext" class="rounded-lg border px-3 py-2 text-sm">Next</button>
   </div>
   <div id="tenantBranchRooms" class="mt-4"></div>
+  <div class="mt-4 space-y-3">{{> listingFeatures}}</div>
   <div class="mt-4 flex flex-wrap items-end gap-2">
     <label for="tenantBranchRoomPreference" class="min-w-0 flex-1 text-sm font-semibold text-slate-700">Preferred room or bedspace
       <select id="tenantBranchRoomPreference" class="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"></select>
@@ -1141,7 +1142,7 @@
 </dialog>
 <style>#tenantBranchGallery::backdrop,#dormCompareDialog::backdrop{background:rgba(15,23,42,.55)}#dormCompareTable th,#dormCompareTable td{padding:12px;min-width:150px;border:1px solid #e2e8f0;vertical-align:top;overflow-wrap:anywhere}#dormCompareTable th{background:#ecfdf5;color:#023020}button:disabled{cursor:not-allowed}</style>
 <script src="/js/branch-gallery.js"></script>
-<script src="/js/tenant-dorm-browser.js?v=8"></script>
+<script src="/js/tenant-dorm-browser.js?v=9"></script>
 <script>
   window.currentUserId = Number("{{userId}}") || 0;
   let paymentHistoryChart = null;
@@ -1913,7 +1914,7 @@
     document.getElementById('inquiryHeading').textContent = reservationOnly ? 'Request a reservation' : 'Inquire about this boarding house';
     document.getElementById('inquiryModalBHName').innerText = window.dormMapListingTitle(item);
     document.getElementById('inquiryOwnerName').innerText = item.ownerName || '—';
-    document.getElementById('inquiryLocation').innerText = [item.address, dormMapCampusDistance(item)].filter(Boolean).join(' · ') || '—';
+    document.getElementById('inquiryLocation').innerText = [item.address, dormMapCampusDistanceLabel(item)].filter(Boolean).join(' · ') || '—';
     document.getElementById('inquiryPriceRange').innerText = dormMapListedRates(item) || (item.rentalPriceMin == null ? 'Ask the owner'
       : `₱${Number(item.rentalPriceMin).toLocaleString()} – ₱${Number(item.rentalPriceMax ?? item.rentalPriceMin).toLocaleString()} / month`);
     window.DormRoomDetails.fillPreference(inquiryRoom, item.roomInventory, {

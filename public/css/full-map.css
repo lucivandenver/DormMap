@@ -121,6 +121,25 @@ html:has(.dormmap-full-map[open], .dormmap-property-dialog[open]) { overflow: hi
 }
 .dormmap-map-listing-card { width: auto; border: 1px solid #e2e8f0; border-radius: 16px; margin-bottom: .75rem; padding: .85rem; }
 .dormmap-map-listing-card.is-selected { border: 2px solid #047857; }
+.dormmap-listing-amenities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin: .5rem 0;
+  padding: 0;
+  list-style: none;
+}
+.dormmap-listing-amenities li {
+  padding: .18rem .5rem;
+  border: 1px solid #a7f3d0;
+  border-radius: .5rem;
+  background: #ecfdf5;
+  color: #065f46;
+  font-size: .75rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.dormmap-listing-popup .dormmap-listing-amenities { max-height: 5rem; overflow-y: auto; }
 .dormmap-focus-listing { margin-top: .5rem; }
 .dormmap-pin-photo, .dormmap-listing-avatar {
   position: relative;

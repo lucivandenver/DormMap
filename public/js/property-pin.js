@@ -83,6 +83,68 @@
     return `${(12742 * Math.asin(Math.min(1, Math.sqrt(a)))).toFixed(2)} km from MinSU Bongabong`;
   };
 
+  window.dormMapCampusDistanceLabel = house => {
+    const distance = window.dormMapCampusDistance(house);
+    return distance ? `📍 ${distance}` : '';
+  };
+
+  function parseListingField(value) {
+    if (typeof value !== 'string') return value;
+    try { return JSON.parse(value); }
+    catch { return value; }
+  }
+
+  function listingItems(value, delimiter) {
+    const items = typeof value === 'string' ? value.split(delimiter) : value;
+    if (!Array.isArray(items)) return [];
+    return [...new Set(items.filter(item => typeof item === 'string').map(item => item.trim()).filter(Boolean))];
+  }
+
+  window.dormMapListingAmenityChips = house => {
+    const amenities = listingItems(parseListingField(house.amenities), /[,;\r\n]+/);
+    if (!amenities.length) return null;
+    const list = document.createElement('ul');
+    list.className = 'dormmap-listing-amenities';
+    list.setAttribute('aria-label', 'Amenities');
+    for (const amenity of amenities) {
+      const item = document.createElement('li');
+      item.textContent = amenity;
+      list.append(item);
+    }
+    return list;
+  };
+
+  const ruleLabels = { curfew: 'Curfew hours', visitors: 'Visitor policy',
+    cooking: 'Cooking policy', smoking: 'Smoking & alcohol' };
+  window.dormMapListingRules = house => {
+    const rules = parseListingField(house.houseRules);
+    if (rules && typeof rules === 'object' && !Array.isArray(rules)) {
+      return Object.entries(rules).flatMap(([key, value]) => {
+        if (typeof value !== 'string' || !value.trim()) return [];
+        const label = Object.hasOwn(ruleLabels, key) ? ruleLabels[key] : '';
+        return [label ? `${label}: ${value.trim()}` : value.trim()];
+      });
+    }
+    return listingItems(rules, /[\r\n]+/);
+  };
+
+  window.dormMapRenderListingFeatures = (container, house) => {
+    const amenitiesSection = container.querySelector('[data-listing-amenities]');
+    const amenities = window.dormMapListingAmenityChips(house);
+    amenitiesSection.querySelector('ul')?.remove();
+    if (amenities) amenitiesSection.append(amenities);
+    amenitiesSection.hidden = !amenities;
+
+    const rulesSection = container.querySelector('[data-listing-rules]');
+    const rules = window.dormMapListingRules(house);
+    rulesSection.querySelector('ul').replaceChildren(...rules.map(rule => {
+      const item = document.createElement('li');
+      item.textContent = rule;
+      return item;
+    }));
+    rulesSection.hidden = !rules.length;
+  };
+
   window.dormMapListedRent = (house, basis) => {
     const field = basis === 'room' ? 'rentPerRoom' : 'rentPerHead';
     const label = house[field + 'Label'];
@@ -132,7 +194,7 @@
     const distance = document.createElement('p');
     distance.dataset.mapListingDistance = '';
     distance.className = 'dormmap-listing-distance';
-    distance.textContent = window.dormMapCampusDistance(house) || 'Distance to MinSU Bongabong unavailable';
+    distance.textContent = window.dormMapCampusDistanceLabel(house) || 'Distance to MinSU Bongabong unavailable';
     distance.title = 'Straight-line distance from MinSU Bongabong';
     const rooms = document.createElement('p');
     rooms.className = 'dormmap-listing-rooms';
@@ -145,6 +207,8 @@
       rent.textContent = rates + ' / month';
       popup.append(rent);
     }
+    const amenities = window.dormMapListingAmenityChips(house);
+    if (amenities) popup.append(amenities);
     const actions = document.createElement('div');
     actions.className = 'dormmap-listing-actions';
     const googleDirections = window.dormMapGoogleDirectionsLink(house);

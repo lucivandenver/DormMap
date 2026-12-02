@@ -40,7 +40,7 @@
         Number.isFinite(Number(branch.latitude)) && Number.isFinite(Number(branch.longitude));
       mapTarget.hidden = !hasPin;
       element('reviewBranchLocation').textContent = [
-        ...new Set([branch.address, branch.barangay].filter(Boolean)), hasPin ? dormMapCampusDistance(branch) : 'Map pin unavailable'
+        ...new Set([branch.address, branch.barangay].filter(Boolean)), hasPin ? dormMapCampusDistanceLabel(branch) : 'Map pin unavailable'
       ].filter(Boolean).join(' · ');
       element('reviewRoomInventory').innerHTML = `
         <h4 class="font-bold">Room inventory</h4>

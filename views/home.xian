@@ -678,102 +678,7 @@
   <script src="https://unpkg.com/lucide@latest"></script>
 
   <!-- Property Detail Modal -->
-  <dialog id="propertyDetailModal" class="dormmap-property-dialog" aria-labelledby="detailTitle">
-    <div class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-6 animate-in fade-in zoom-in duration-200">
-      
-      <!-- Prominent Image Carousel (Wireframe Image 4 Style) -->
-      <div class="relative h-72 sm:h-80 md:h-96 bg-slate-950 overflow-hidden select-none group">
-        <!-- Carousel Track -->
-        <div id="detailCarouselTrack" class="flex h-full w-full transition-transform duration-300 ease-out">
-          <!-- Dynamic slides populated by initDetailCarousel -->
-        </div>
-
-        <!-- Carousel Left Arrow -->
-        <button type="button" id="carouselPrevBtn" onclick="moveDetailCarousel(-1)" class="absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center w-9 h-9 rounded-full bg-black/60 hover:bg-black/90 text-white backdrop-blur-md shadow-lg transition z-20 cursor-pointer focus:outline-none" title="Previous Photo">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
-        </button>
-
-        <!-- Carousel Right Arrow -->
-        <button type="button" id="carouselNextBtn" onclick="moveDetailCarousel(1)" class="absolute right-3 top-1/2 -translate-y-1/2 flex items-center justify-center w-9 h-9 rounded-full bg-black/60 hover:bg-black/90 text-white backdrop-blur-md shadow-lg transition z-20 cursor-pointer focus:outline-none" title="Next Photo">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
-        </button>
-
-        <!-- Carousel Counter Badge (e.g. 1 / 3) -->
-        <div id="detailCarouselCounter" class="absolute top-4 left-4 z-20 px-2.5 py-0.5 rounded-full bg-black/60 text-white text-[11px] font-semibold backdrop-blur-md">1 / 1</div>
-
-        <!-- Close Button -->
-        <button type="button" onclick="closePropertyDetailModal()" class="absolute top-4 right-4 z-20 flex items-center justify-center w-8 h-8 rounded-full bg-black/60 hover:bg-black/90 text-white font-bold text-sm backdrop-blur-md shadow transition cursor-pointer" title="Close">✕</button>
-
-      </div>
-
-      <div class="p-4 sm:p-5 space-y-3.5 max-h-[50vh] overflow-y-auto">
-        <header class="space-y-1">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span id="detailBadge" class="inline-block rounded-full bg-emerald-600 px-2.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">Registered</span>
-            <span id="detailDistanceBadge" class="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700">
-              <span id="detailDistanceText"></span>
-            </span>
-          </div>
-          <h3 id="detailTitle" class="break-words text-xl font-black leading-tight text-slate-950 sm:text-2xl"></h3>
-          <p id="detailAddress" class="text-xs text-slate-600"></p>
-          <div id="detailRating" class="mt-1"></div>
-        </header>
-        <div id="detailRegistrationStatus" role="status" hidden class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-800"></div>
-        <div id="detailRoomInventory"></div>
-        
-        <!-- 4-Stat Compact Grid -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-100">
-          <div>
-            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Available Rooms</p>
-            <p id="detailRooms" class="text-xs font-black text-emerald-700 mt-0.5 truncate"></p>
-          </div>
-          <div>
-            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Owner Name</p>
-            <p id="detailOwner" class="text-xs font-bold text-slate-800 mt-0.5 truncate"></p>
-          </div>
-          <div>
-            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Contact</p>
-            <p id="detailContact" class="text-xs font-bold text-slate-800 mt-0.5 truncate"></p>
-          </div>
-          <div>
-            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Monthly Price</p>
-            <p id="detailPrice" class="text-xs font-black text-slate-900 mt-0.5 truncate"></p>
-          </div>
-        </div>
-
-        <!-- Room Types -->
-        <div>
-          <h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Room Types Offered</h4>
-          <div id="detailRoomTypes" class="flex flex-wrap gap-1.5"></div>
-        </div>
-
-        <!-- Payment Methods -->
-        <div>
-          <h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Accepted Payment Methods</h4>
-          <div id="detailPayments" class="flex flex-wrap gap-1.5"></div>
-        </div>
-
-        <!-- Compact Action Buttons -->
-        <div id="detailContactArea" class="pt-2.5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <button type="button" id="detailInquireBtn" onclick="handleInquireClick()" class="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-2.5 rounded-xl text-center text-xs shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-            <span>Inquire Now</span>
-          </button>
-          <button type="button" id="detailDirectionsBtn" onclick="handleGiveDirectionsClick()" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 px-2.5 rounded-xl text-center text-xs shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-            <span>Get Directions</span>
-          </button>
-          <a id="detailCallBtn" href="#" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 px-2.5 rounded-xl text-center text-xs transition flex items-center justify-center gap-1.5 truncate">
-            <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-            <span id="detailCallBtnText" class="truncate">Call</span>
-          </a>
-          <button type="button" onclick="closePropertyDetailModal()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 px-2.5 rounded-xl text-xs transition flex items-center justify-center cursor-pointer">
-            Close
-          </button>
-        </div>
-      </div>
-    </div>
-  </dialog>
+  {{> publicPropertyDetails}}
 
   {{> authModal }}
 
@@ -784,157 +689,20 @@
     window.closeInquiryModal = function() {}; // kept as no-op for legacy calls
   </script>
 
-  <script src="/js/branch-gallery.js"></script>
   <script>
     window.currentSelectedHouse = null;
     window.currentDirectionRoute = null;
     window.landingMapMarkers = [];
 
-    let detailCarouselSlides = [];
-    let detailCarouselCurrentIndex = 0;
-
-    window.initDetailCarousel = function(images) {
-      detailCarouselSlides = Array.isArray(images) && images.length > 0 ? images.filter(Boolean) : [];
-      detailCarouselCurrentIndex = 0;
-
-      const track = document.getElementById('detailCarouselTrack');
-      const prevBtn = document.getElementById('carouselPrevBtn');
-      const nextBtn = document.getElementById('carouselNextBtn');
-      const counter = document.getElementById('detailCarouselCounter');
-
-      if (!track) return;
-
-      if (detailCarouselSlides.length === 0) {
-        // Fallback placeholder slide
-        track.innerHTML = `
-          <div class="w-full h-full flex-shrink-0 flex flex-col items-center justify-center bg-slate-900 text-slate-400 gap-2 p-4 text-center">
-            <svg class="w-12 h-12 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
-            <span class="text-xs font-semibold text-slate-400">No photos uploaded for this boarding house yet</span>
-          </div>
-        `;
-        if (prevBtn) prevBtn.style.display = 'none';
-        if (nextBtn) nextBtn.style.display = 'none';
-        if (counter) counter.style.display = 'none';
-        track.style.transform = 'translateX(0%)';
-        return;
-      }
-
-      track.innerHTML = detailCarouselSlides.map(({ url, caption }) => `
-        <div class="w-full h-full flex-shrink-0 relative bg-slate-950 flex items-center justify-center overflow-hidden">
-          <span class="absolute text-sm text-slate-400">Photo unavailable</span>
-          <img src="${escapeHtml(url)}" alt="${escapeHtml(caption)}" class="relative w-full h-full object-cover select-none" loading="lazy" onerror="this.hidden = true">
-          <div class="absolute top-4 left-16 z-20 px-2.5 py-0.5 rounded-full bg-slate-950/75 text-white text-[10px] font-bold">
-            ${escapeHtml(caption)}
-          </div>
-        </div>
-      `).join('');
-
-      const hasMorePhotos = detailCarouselSlides.length > 1;
-      if (prevBtn) prevBtn.style.display = hasMorePhotos ? 'flex' : 'none';
-      if (nextBtn) nextBtn.style.display = hasMorePhotos ? 'flex' : 'none';
-      if (counter) {
-        counter.style.display = 'block';
-        counter.textContent = `1 / ${detailCarouselSlides.length}`;
-      }
-
-      track.style.transform = 'translateX(0%)';
-    };
-
-    window.moveDetailCarousel = function(direction) {
-      if (detailCarouselSlides.length <= 1) return;
-      let newIndex = detailCarouselCurrentIndex + direction;
-      if (newIndex < 0) newIndex = detailCarouselSlides.length - 1;
-      if (newIndex >= detailCarouselSlides.length) newIndex = 0;
-      goToDetailSlide(newIndex);
-    };
-
-    window.goToDetailSlide = function(index) {
-      if (index < 0 || index >= detailCarouselSlides.length) return;
-      detailCarouselCurrentIndex = index;
-      const track = document.getElementById('detailCarouselTrack');
-      if (track) {
-        track.style.transform = `translateX(-${index * 100}%)`;
-      }
-
-      // Update counter
-      const counter = document.getElementById('detailCarouselCounter');
-      if (counter) {
-        counter.textContent = `${index + 1} / ${detailCarouselSlides.length}`;
-      }
-    };
-
     window.openPropertyDetailModal = function(houseId) {
-      const houses = window.allBoardingHousesCache || [];
-      const house = houses.find(h => String(h.id) === String(houseId));
+      const house = (window.allBoardingHousesCache || []).find(item => String(item.id) === String(houseId));
       if (!house) return;
-
       window.currentSelectedHouse = house;
-      const unregistered = house.registrationStatus === 'unregistered';
-      const badge = document.getElementById('detailBadge');
-      badge.textContent = unregistered ? 'Unregistered' : 'Registered';
-      badge.classList.toggle('bg-red-700', unregistered);
-      badge.classList.toggle('bg-emerald-600', !unregistered);
-      const inquire = document.getElementById('detailInquireBtn');
-      inquire.disabled = unregistered;
-      inquire.querySelector('span').textContent = unregistered ? 'Registration pending' : 'Inquire Now';
-      inquire.classList.toggle('opacity-50', unregistered);
-      const warning = document.getElementById('detailRegistrationStatus');
-      warning.hidden = !unregistered;
-      warning.textContent = unregistered ? 'UNREGISTERED — Published by the barangay for public information. Applications are unavailable until registration is approved.' : '';
-
-      document.getElementById('detailTitle').textContent =
-        listingTitle(house);
-      document.getElementById('detailAddress').textContent = (house.boardingHouseAddress || house.barangay || 'Bongabong, Oriental Mindoro');
-      window.DormPropertyReviews.mount(document.getElementById('detailRating'), house);
-      document.getElementById('detailRooms').textContent = (house.roomsAvailable ?? 0) + ' vacant rooms';
-      document.getElementById('detailOwner').textContent = house.fullName || 'Registered Owner';
-      document.getElementById('detailContact').textContent = house.contactNumber || house.email || 'Not provided';
-      document.getElementById('detailPrice').textContent = (() => {
-        const declaredRates = dormMapListedRates(house);
-        if (declaredRates) return declaredRates + ' / month';
-        const min = Number(house.rentalPriceMin);
-        const max = Number(house.rentalPriceMax);
-        if (min > 0 && max > 0 && min !== max) return `₱${min.toLocaleString()} – ₱${max.toLocaleString()}/mo`;
-        if (min > 0) return `₱${min.toLocaleString()}/mo`;
-        if (max > 0) return `₱${max.toLocaleString()}/mo`;
-        return 'Contact for price';
-      })();
-
-      const slides = window.DormBranchGallery.slidesFor(house);
-      initDetailCarousel(slides.length ? slides : listingPhotos(house).map((url, index) => ({
-        url, caption: `Branch ${house.branchNumber || 1}`
-      })));
-
-      document.getElementById('detailRoomInventory').innerHTML = window.DormRoomDetails.render(house.roomInventory || []);
-      const typesArr = Array.isArray(house.roomTypes) && house.roomTypes.length ? house.roomTypes : ['Not specified'];
-      document.getElementById('detailRoomTypes').innerHTML = typesArr.map(t => `<span class="bg-emerald-50 text-emerald-800 text-[11px] font-bold px-2.5 py-1 rounded-lg border border-emerald-200/60">${escapeHtml(t)}</span>`).join('');
-
-      const payArr = Array.isArray(house.paymentMethods) && house.paymentMethods.length ? house.paymentMethods : ['Not specified'];
-      document.getElementById('detailPayments').innerHTML = payArr.map(p => `<span class="bg-slate-100 text-slate-700 text-[11px] font-bold px-2.5 py-1 rounded-lg border border-slate-200">${escapeHtml(p)}</span>`).join('');
-
-      const callBtn = document.getElementById('detailCallBtn');
-      const callText = document.getElementById('detailCallBtnText');
-      if (house.contactNumber) {
-        callBtn.href = `tel:${house.contactNumber}`;
-        if (callText) callText.textContent = `Call ${house.contactNumber}`;
-      } else if (house.email) {
-        callBtn.href = `mailto:${house.email}`;
-        if (callText) callText.textContent = `Email`;
-      } else {
-        callBtn.href = '#';
-        if (callText) callText.textContent = `Contact`;
-      }
-
-      const distance = dormMapCampusDistance(house);
-      document.getElementById('detailDistanceBadge').classList.toggle('hidden', !distance);
-      document.getElementById('detailDistanceText').textContent = distance;
-
-      if (window.map) {
-        window.map.closePopup();
-      }
-
-      const modal = document.getElementById('propertyDetailModal');
-      if (!modal.open) modal.showModal();
+      window.map?.closePopup();
+      DormMapPublicPropertyDetails.show(house, {
+        onInquire: window.handleInquireClick,
+        onDirections: window.handleGiveDirectionsClick
+      });
     };
 
     function listingTitle(house) {
@@ -1014,7 +782,7 @@
           `;
         }
 
-        const houseDistBadge = `<span class="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">${dormMapCampusDistance(house) || 'Distance to MinSU unavailable'}</span>`;
+        const houseDistBadge = `<span class="rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">${dormMapCampusDistanceLabel(house) || 'Distance to MinSU unavailable'}</span>`;
 
         return `
           <article data-featured-id="${escapeHtml(id)}" class="overflow-hidden rounded-[28px] bg-white shadow-[0_18px_40px_rgba(15,23,42,0.08)] transition hover:-translate-y-1 flex flex-col justify-between">
@@ -1038,6 +806,7 @@
                   <span class="rounded-full bg-slate-100 px-3 py-1">${rooms}</span>
                   ${houseDistBadge}
                 </div>
+                ${dormMapListingAmenityChips(house)?.outerHTML || ''}
               </div>
             </div>
             <div class="p-5 pt-0">
@@ -1049,11 +818,6 @@
       featuredCarousel.render(html);
     };
 
-    window.closePropertyDetailModal = function() {
-      const modal = document.getElementById('propertyDetailModal');
-      modal.close();
-    };
-
     window.handleInquireClick = function() {
       const house = window.currentSelectedHouse;
       if (!house) return;
@@ -1062,7 +826,7 @@
       const bhName = house.boardingHouseName || house.fullName || '';
 
       // Close the property detail modal first
-      closePropertyDetailModal();
+      DormMapPublicPropertyDetails.close();
 
       window.dormMapCloseExpanded(window.map);
 
@@ -1117,7 +881,7 @@
     window.handleGiveDirectionsClick = function() {
       const house = window.currentSelectedHouse;
       if (!house) return;
-      closePropertyDetailModal();
+      DormMapPublicPropertyDetails.close();
       if (!DormMapSearch.hasCoordinates(house)) {
         showLandingMapStatus(window.map, 'This listing does not have a map pin.');
         return;
@@ -1285,7 +1049,7 @@
             <div>
               <h4 class="text-base font-semibold text-slate-950">${name}</h4><p class="mt-2 text-xs font-bold ${house.registrationStatus === 'unregistered' ? 'text-red-700' : 'text-emerald-700'}">${house.registrationStatus === 'unregistered' ? 'Unregistered — barangay public notice' : 'Registered'}</p>
               <p class="mt-1 text-sm text-slate-600">${address}</p>
-              <p class="mt-1 text-xs text-emerald-800">${dormMapCampusDistance(house) || 'Distance to MinSU unavailable'}</p>
+              <p class="mt-1 text-xs text-emerald-800">${dormMapCampusDistanceLabel(house) || 'Distance to MinSU unavailable'}</p>
             </div>
             <span class="rounded-full bg-emerald-100 px-3 py-2 text-sm font-semibold text-emerald-900">${house.roomsAvailable ?? 'N/A'} available room(s)</span>
           </div>
@@ -1303,6 +1067,7 @@
             <span class="rounded-full bg-white px-3 py-2 text-xs font-semibold text-slate-700">${escapeHtml(roomTypes)}</span>
             <span class="rounded-full bg-white px-3 py-2 text-xs font-semibold text-slate-700">${escapeHtml(paymentMethods)}</span>
           </div>
+          ${dormMapListingAmenityChips(house)?.outerHTML || ''}
           ${window.DormRoomDetails.render(house.roomInventory || [])}
           <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
             <p class="text-sm font-semibold text-slate-900">${escapeHtml(dormMapListedRates(house) || formatPrice(minP, maxP))}</p>

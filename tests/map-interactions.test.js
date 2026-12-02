@@ -252,15 +252,31 @@ test('listing pins use owner photos and popups show campus distance and declared
   assert.equal(context.window.dormMapListingLocation({ ...house, address: 'Purok 2, Main Street' }), 'Purok 2, Main Street, Labasan, Bongabong');
   const unregistered = context.window.dormMapPropertyPin(leaflet, true, house);
   assert.match(unregistered.html.className, /is-unregistered/);
-  const popup = context.window.dormMapListingPopup(house, { onDetails() {} });
+  const popup = context.window.dormMapListingPopup({
+    ...house, amenities: '["Wi-Fi", "Shared kitchen", " Wi-Fi "]', houseRules: '{"curfew":"10 PM"}'
+  }, { onDetails() {} });
   const [directions, details] = popup.children.at(-1).children;
   assert.equal(new URL(directions.href).searchParams.get('destination'), '12.774,121.47');
   assert.equal(directions.target, '_blank');
   assert.equal(details.textContent, 'View Details');
   assert.equal(context.window.dormMapGoogleDirectionsUrl({ latitude: '', longitude: 121.47 }), null);
-  assert.equal(popup.children.find(node => 'mapListingDistance' in node.dataset).textContent, '0.63 km from MinSU Bongabong');
+  assert.equal(popup.children.find(node => 'mapListingDistance' in node.dataset).textContent, '📍 0.63 km from MinSU Bongabong');
+  const amenities = popup.children.find(node => node.className === 'dormmap-listing-amenities');
+  assert.deepEqual(amenities.children.map(item => item.textContent), ['Wi-Fi', 'Shared kitchen']);
+  assert.ok(!popup.children.some(node => node.textContent?.includes('10 PM')));
   assert.equal(context.window.dormMapCampusDistance({ latitude: null, longitude: 121.47 }), '');
   assert.equal(context.window.dormMapListedRates(house), '₱2500-4800 / room');
+});
+
+test('listing details display structured and legacy owner house rules', () => {
+  const { context } = fixture();
+  const rules = context.window.dormMapListingRules;
+  assert.deepEqual(Array.from(rules({ houseRules: '{"curfew":"10 PM","visitors":"  ","cooking":"Common kitchen only"}' })),
+    ['Curfew hours: 10 PM', 'Cooking policy: Common kitchen only']);
+  assert.deepEqual(Array.from(rules({ houseRules: 'No smoking, including vaping.\r\nQuiet after 10 PM.' })),
+    ['No smoking, including vaping.', 'Quiet after 10 PM.']);
+  assert.deepEqual(Array.from(rules({ houseRules: '["No smoking", "No smoking"]' })), ['No smoking']);
+  assert.deepEqual(Array.from(rules({ houseRules: null })), []);
 });
 
 test('public photo captions show the branch while stored category labels stay available', () => {

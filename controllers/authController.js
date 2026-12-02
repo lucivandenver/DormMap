@@ -210,15 +210,19 @@ const ownerRegistrationPendingUrl = '/register?accountType=boarding_house_owner&
 
 export const registerPage = (req, res) => {
   const awaitingOwnerApproval = req.query.accountType === 'boarding_house_owner' && req.query.pendingApproval === '1';
+  const accountType = normalizeAccountType(req.query.accountType) || "boarding_house_owner";
+  const listing = req.query.listing;
+  const selectedBoardingHouse = accountType === 'tenant' && typeof listing === 'string' &&
+    /^(?:bh|owner)-[1-9]\d*$/.test(listing) ? listing : '';
   const flashErr = req.flash("error_msg");
   const flashErrStr = Array.isArray(flashErr) ? (flashErr[0] || "") : (flashErr || "");
   return renderAuthHome(res, {
     authMode: "register",
     authOpen: !awaitingOwnerApproval,
-    authAccountType: normalizeAccountType(req.query.accountType) || "boarding_house_owner",
+    authAccountType: accountType,
     authError: flashErrStr,
     authSuccess: req.query.pendingApproval === '1' ? 'Application submitted. Please wait for the responsible office to approve your account.' : '',
-    authValues: {},
+    authValues: { selectedBoardingHouse },
   });
 };
 const resetTokenHash = token => createHash('sha256').update(token).digest('hex');
