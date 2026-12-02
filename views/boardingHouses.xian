@@ -21,7 +21,8 @@
   <main class="mx-auto max-w-7xl px-4 pb-14 pt-28 sm:px-6 lg:px-8">
     <section class="mb-7">
       <p class="text-xs font-bold uppercase tracking-[0.22em] text-slate-500">Verified public listings</p>
-      <div class="mt-2 flex flex-wrap items-end justify-between gap-3"><div><h1 class="text-3xl font-extrabold text-slate-950">All Boarding Houses</h1><p class="mt-2 text-sm text-slate-600">Search all approved boarding houses by name, barangay, nearby place, monthly price, or boarding type.</p></div><a href="#listingMapSection" class="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:border-emerald-300">View map</a></div>
+      <h1 class="mt-2 text-3xl font-extrabold text-slate-950">All Boarding Houses</h1>
+      <p class="mt-2 text-sm text-slate-600">Search all approved boarding houses by name, barangay, nearby place, monthly price, or boarding type.</p>
     </section>
 
     <section id="listingMapSection" class="scroll-mt-24" aria-label="Map of verified boarding houses">
@@ -54,5 +55,6 @@
     <section id="allBoardingHouseListings" data-paginate data-page-size="6" class="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite"></section>
   </main>
 
-  <script src="/js/public-listing-map.js?v=3"></script>
+  {{> publicPropertyDetails}}
+  <script src="/js/public-listing-map.js?v=4"></script>
 </body>

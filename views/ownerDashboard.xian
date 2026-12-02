@@ -2078,7 +2078,7 @@
                 <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
                 ${esc(bh.address || bh.barangay || 'Bongabong, Oriental Mindoro')}
               </p>
-              ${pinned ? `<p class="mt-1 text-xs text-emerald-800">${dormMapCampusDistance(bh)}</p>` : ''}
+              ${pinned ? `<p class="mt-1 text-xs text-emerald-800">${dormMapCampusDistanceLabel(bh)}</p>` : ''}
             </div>
             <span class="text-[10px] font-bold px-2 py-1 rounded-md ${pinned ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
               ${pinned ? '📍 Map Pin Saved' : '⚠️ No Map Pin'}

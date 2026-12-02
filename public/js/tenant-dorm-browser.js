@@ -156,10 +156,11 @@
         <div class="p-4 space-y-3">
           <div><h4 class="font-bold text-slate-900">${escapeHtml(title(item))}</h4><p class="text-xs text-slate-500">${escapeHtml(item.address || item.barangay || 'Address not provided')}</p></div>
           <p class="text-emerald-800 font-bold text-xs">${escapeHtml(rate(item))}<br><span class="font-normal">${escapeHtml(item.pricingLabel || 'Confirm price basis')}</span></p>
-          <p class="text-xs text-emerald-800">${window.dormMapCampusDistance(item) || 'Distance to MinSU unavailable'}</p>
+          <p class="text-xs text-emerald-800">${window.dormMapCampusDistanceLabel(item) || 'Distance to MinSU unavailable'}</p>
           ${item.rentPerRoomLabel || item.rentPerHeadLabel ? `<p class="text-xs text-slate-700">${escapeHtml(window.dormMapListedRates(item))} / month</p>` : ''}
           <p class="text-xs text-slate-500">${escapeHtml(item.ownerName)} · ${escapeHtml(item.barangay)}</p>
           <p class="text-xs text-slate-600">${escapeHtml(item.propertyType)} · ${item.floorCount || 'Unspecified'} floors · ${Number(item.availableBeds || 0)} bedspaces available</p>
+          ${window.dormMapListingAmenityChips(item)?.outerHTML || ''}
           ${window.DormRoomDetails?.render(item.roomInventory) || ''}
           ${application ? `<p class="text-xs font-semibold text-emerald-800">Application: ${escapeHtml(item.application.status.replace(/_/g, ' '))}</p>` : ''}
           <div class="flex gap-2 flex-wrap">
@@ -196,10 +197,11 @@
     }
     photo.onerror = () => { photo.hidden = true; unavailable.hidden = false; };
     el('tenantBranchGalleryTitle').textContent = title(item);
-    el('tenantBranchGalleryAddress').textContent = [window.dormMapListingLocation(item), window.dormMapCampusDistance(item)].filter(Boolean).join(' · ');
+    el('tenantBranchGalleryAddress').textContent = [window.dormMapListingLocation(item), window.dormMapCampusDistanceLabel(item)].filter(Boolean).join(' · ');
     el('tenantBranchRates').textContent = window.dormMapListedRates(item) || rate(item);
     window.DormPropertyReviews.mount(el('tenantBranchGalleryRating'), item);
     el('tenantBranchRooms').innerHTML = window.DormRoomDetails.render(item.roomInventory);
+    window.dormMapRenderListingFeatures(dialog, item);
     const preference = el('tenantBranchRoomPreference');
     window.DormRoomDetails.fillPreference(preference, item.roomInventory);
     el('tenantBranchInquire').onclick = () => window.openInquiryModal(item, false, preference.value);

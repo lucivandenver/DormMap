@@ -1,0 +1,100 @@
+  <dialog id="propertyDetailModal" class="dormmap-property-dialog" aria-labelledby="detailTitle">
+    <div class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-6 animate-in fade-in zoom-in duration-200">
+
+      <!-- Prominent Image Carousel (Wireframe Image 4 Style) -->
+      <div class="relative h-72 sm:h-80 md:h-96 bg-slate-950 overflow-hidden select-none group">
+        <!-- Carousel Track -->
+        <div id="detailCarouselTrack" class="flex h-full w-full transition-transform duration-300 ease-out">
+          <!-- Dynamic slides populated by initDetailCarousel -->
+        </div>
+
+        <!-- Carousel Left Arrow -->
+        <button type="button" id="carouselPrevBtn" class="absolute left-3 top-1/2 -translate-y-1/2 flex items-center justify-center w-9 h-9 rounded-full bg-black/60 hover:bg-black/90 text-white backdrop-blur-md shadow-lg transition z-20 cursor-pointer focus:outline-none" title="Previous Photo">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+
+        <!-- Carousel Right Arrow -->
+        <button type="button" id="carouselNextBtn" class="absolute right-3 top-1/2 -translate-y-1/2 flex items-center justify-center w-9 h-9 rounded-full bg-black/60 hover:bg-black/90 text-white backdrop-blur-md shadow-lg transition z-20 cursor-pointer focus:outline-none" title="Next Photo">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+
+        <!-- Carousel Counter Badge (e.g. 1 / 3) -->
+        <div id="detailCarouselCounter" class="absolute top-4 left-4 z-20 px-2.5 py-0.5 rounded-full bg-black/60 text-white text-[11px] font-semibold backdrop-blur-md">1 / 1</div>
+
+        <!-- Close Button -->
+        <button type="button" data-close-property-details autofocus class="absolute top-4 right-4 z-20 flex items-center justify-center w-8 h-8 rounded-full bg-black/60 hover:bg-black/90 text-white font-bold text-sm backdrop-blur-md shadow transition cursor-pointer" title="Close">✕</button>
+
+      </div>
+
+      <div id="detailBody" class="p-4 sm:p-5 space-y-3.5 max-h-[50vh] overflow-y-auto">
+        <header class="space-y-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span id="detailBadge" class="inline-block rounded-full bg-emerald-600 px-2.5 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-white">Registered</span>
+            <span id="detailDistanceBadge" class="hidden rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700">
+              <span id="detailDistanceText"></span>
+            </span>
+          </div>
+          <h3 id="detailTitle" class="break-words text-xl font-black leading-tight text-slate-950 sm:text-2xl"></h3>
+          <p id="detailAddress" class="text-xs text-slate-600"></p>
+          <div id="detailRating" class="mt-1"></div>
+        </header>
+        <div id="detailRegistrationStatus" role="status" hidden class="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-bold text-red-800"></div>
+        <div id="detailRoomInventory"></div>
+
+        <!-- 4-Stat Compact Grid -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 bg-slate-50 p-3 rounded-xl border border-slate-100">
+          <div>
+            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Available Rooms</p>
+            <p id="detailRooms" class="text-xs font-black text-emerald-700 mt-0.5 truncate"></p>
+          </div>
+          <div>
+            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Owner Name</p>
+            <p id="detailOwner" class="text-xs font-bold text-slate-800 mt-0.5 truncate"></p>
+          </div>
+          <div>
+            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Contact</p>
+            <p id="detailContact" class="text-xs font-bold text-slate-800 mt-0.5 truncate"></p>
+          </div>
+          <div>
+            <p class="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Monthly Price</p>
+            <p id="detailPrice" class="text-xs font-black text-slate-900 mt-0.5 truncate"></p>
+          </div>
+        </div>
+
+        <!-- Room Types -->
+        <div>
+          <h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Room Types Offered</h4>
+          <div id="detailRoomTypes" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <!-- Payment Methods -->
+        <div>
+          <h4 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Accepted Payment Methods</h4>
+          <div id="detailPayments" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        {{> listingFeatures}}
+
+        <!-- Compact Action Buttons -->
+        <div id="detailContactArea" class="pt-2.5 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <button type="button" id="detailInquireBtn" class="bg-slate-900 hover:bg-slate-800 text-white font-bold py-2 px-2.5 rounded-xl text-center text-xs shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+            <span>Inquire Now</span>
+          </button>
+          <button type="button" id="detailDirectionsBtn" class="bg-slate-800 hover:bg-slate-700 text-white font-bold py-2 px-2.5 rounded-xl text-center text-xs shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+            <span>Get Directions</span>
+          </button>
+          <a id="detailCallBtn" href="#" class="bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold py-2 px-2.5 rounded-xl text-center text-xs transition flex items-center justify-center gap-1.5 truncate">
+            <svg class="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            <span id="detailCallBtnText" class="truncate">Call</span>
+          </a>
+          <button type="button" data-close-property-details class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2 px-2.5 rounded-xl text-xs transition flex items-center justify-center cursor-pointer">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+  <script src="/js/branch-gallery.js"></script>
+  <script src="/js/public-property-details.js"></script>

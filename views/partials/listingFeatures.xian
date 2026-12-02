@@ -1,0 +1,7 @@
+<section data-listing-amenities hidden>
+  <h4 class="mb-1.5 text-sm font-bold text-slate-800">Amenities</h4>
+</section>
+<section data-listing-rules hidden>
+  <h4 class="mb-1.5 text-sm font-bold text-slate-800">House rules</h4>
+  <ul class="list-disc space-y-1 break-words pl-5 text-sm text-slate-700"></ul>
+</section>

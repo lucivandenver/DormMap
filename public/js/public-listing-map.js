@@ -31,7 +31,7 @@
   let loaded = false;
   let drawVersion = 0;
   let showCards = !applied?.mapOnly;
-  let map, pins;
+  let map, pins, popupTopPadding;
   const center = [12.7563, 121.492];
   const placeLookup = new Map();
   const phone = matchMedia('(max-width: 640px)');
@@ -50,6 +50,16 @@
     }).addTo(map));
     L.DomEvent.disableClickPropagation(tools);
     L.DomEvent.disableScrollPropagation(tools);
+    popupTopPadding = L.point(25, tools.offsetHeight + 25);
+    new ResizeObserver(() => {
+      popupTopPadding.y = tools.offsetHeight + 25;
+    }).observe(tools);
+    map.on('popupopen', ({ popup }) => {
+      if (!phone.matches || !tools.open) return;
+      tools.open = false;
+      popupTopPadding.y = tools.offsetHeight + 25;
+      popup.update();
+    });
   }
 
   function nearbyPlace(name) {
@@ -125,25 +135,26 @@
     history.replaceState(null, '', location.pathname + (query.size ? '?' + query : '') + location.hash);
   }
 
+  function showDetails(house) {
+    const directions = dormMapGoogleDirectionsUrl(house);
+    DormMapPublicPropertyDetails.show(house, {
+      onDirections: directions ? () => window.open(directions, '_blank', 'noopener,noreferrer') : undefined,
+      onInquire: () => location.assign('/register?' + new URLSearchParams({ accountType: 'tenant', listing: house.id }))
+    });
+  }
+
   function drawPins(matches, place, focusId, fit) {
     if (!map) return;
     pins.clearLayers();
     let focusedPin;
     for (const house of matches.filter(DormMapSearch.hasCoordinates)) {
-      const popup = dormMapListingPopup(house, { onDetails: () => {
-        showCards = true;
-        updateCardVisibility();
-        const card = byId('listing-' + house.id);
-        if (!card || card.hasAttribute('data-page-off')) {
-          location.assign(detailUrl(house));
-          return;
-        }
-        card.scrollIntoView({ block: 'start', behavior: 'smooth' });
-        card.focus({ preventScroll: true });
-      } });
+      const popup = dormMapListingPopup(house, { onDetails: () => showDetails(house) });
       const marker = L.marker([Number(house.latitude), Number(house.longitude)], {
         icon: dormMapPropertyPin(L, false, house), title: title(house)
-      }).addTo(pins).bindPopup(popup);
+      }).addTo(pins).bindPopup(popup, {
+        className: 'dormmap-listing-pin-popup', maxWidth: 300,
+        autoPanPadding: [25, 25], autoPanPaddingTopLeft: popupTopPadding
+      });
       if (house.id === focusId) focusedPin = marker;
     }
     if (place) {
@@ -161,7 +172,6 @@
     focusedPin?.openPopup();
   }
 
-  const detailUrl = house => '/?listing=' + encodeURIComponent(house.id) + '#map';
   function renderCard(house) {
     const cover = house.boardingHousePicture || house.galleryImages?.find(Boolean);
     const types = [...new Set([house.propertyType, ...(house.roomTypes || [])].filter(Boolean))];
@@ -174,10 +184,11 @@
       <div class="relative">${image}<span class="absolute left-3 top-3 rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-900 shadow-sm">✓ Verified</span></div>
       <div class="space-y-3 p-4">
         <div><h2 class="text-lg font-bold text-slate-950">${escape(title(house))}</h2><p class="mt-1 text-sm text-slate-600">${escape(house.barangay || house.boardingHouseAddress || 'Bongabong')}</p></div>
-        <p class="text-xs font-medium text-emerald-800">${dormMapCampusDistance(house) || 'Distance to MinSU unavailable'}</p>
+        <p class="text-xs font-medium text-emerald-800">${dormMapCampusDistanceLabel(house) || 'Distance to MinSU unavailable'}</p>
         ${house.rentPerRoomLabel || house.rentPerHeadLabel ? `<p class="text-sm text-slate-700">${escape(dormMapListedRates(house))} / month</p>` : ''}
         <div class="flex flex-wrap gap-2 text-xs"><span class="rounded-full bg-slate-100 px-3 py-1.5 font-semibold text-slate-700">${Number(house.roomsAvailable || 0)} available rooms</span>${types.map(type => `<span class="rounded-full bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800">${escape(type)}</span>`).join('')}</div>
-        <div class="flex items-center justify-between gap-3 border-t border-slate-100 pt-3"><span class="font-bold text-emerald-950">${rate}</span><a class="shrink-0 rounded-full bg-emerald-950 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800" href="${detailUrl(house)}">View details</a></div>
+        ${dormMapListingAmenityChips(house)?.outerHTML || ''}
+        <div class="flex items-center justify-between gap-3 border-t border-slate-100 pt-3"><span class="font-bold text-emerald-950">${rate}</span><button type="button" data-listing-details="${escape(house.id)}" class="shrink-0 rounded-full bg-emerald-950 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800">View details</button></div>
       </div>
     </article>`;
   }
@@ -199,9 +210,9 @@
       return;
     }
     if (!applied) {
-      drawPins([], null, null, fit);
+      drawPins(houses, null, null, fit);
       const count = houses.length;
-      status.textContent = `${count} verified boarding house${count === 1 ? '' : 's'}. Use Filter to show pins.`;
+      status.textContent = `${count} verified boarding house${count === 1 ? '' : 's'} found.`;
       renderResults(houses);
       return;
     }
@@ -240,6 +251,13 @@
       ? `<p class="col-span-full rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">${emptyMessage}</p>` : '');
     updateCardVisibility();
   }
+
+  results.addEventListener('click', event => {
+    const button = event.target.closest('[data-listing-details]');
+    if (!button) return;
+    const house = houses.find(item => item.id === button.dataset.listingDetails);
+    if (house) showDetails(house);
+  });
 
   form.addEventListener('submit', event => {
     event.preventDefault();
