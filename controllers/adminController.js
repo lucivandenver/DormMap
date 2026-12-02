@@ -1,3 +1,6 @@
+import { BarangayMessage } from '../models/adminModels.js';
+import { namedMessages } from '../services/messageIdentityService.js';
+import { chatContacts, chatContent, createChatMessage } from '../services/chatMessages.js';
 import { ownerReviewDetails, ownerReviewAttributes } from '../services/ownerApplicationDetails.js';
 import { administrativeProperties } from '../services/administrativeProperties.js';
 import { boardingHouseCoordinates } from '../services/dormListingService.js';
@@ -1266,5 +1269,44 @@ export const updatePublicMapStatus = async (req, res, next) => {
     broadcastEvent('landing_updated', {});
     pushPublicUpdate({});
     res.json({ data, message: 'Public map status updated.' });
+  } catch (error) { next(error); }
+};
+
+
+const officialChatDirectory = {
+  [Op.or]: [
+    { accountType: 'boarding_house_owner' },
+    { accountType: 'barangay', applicationStatus: 'approved' }
+  ]
+};
+
+const activeInboxAdmin = id => User.count({ where: {
+  id, accountType: 'super_admin', isArchived: false, isSuspended: false
+} });
+
+export const messages = async (req, res, next) => {
+  try {
+    const id = req.session.userId;
+    if (!await activeInboxAdmin(id)) return res.status(403).json({ error: 'BPLO inbox access is unavailable.' });
+    const [data, contacts] = await Promise.all([
+      BarangayMessage.findAll({ where: { [Op.or]: [{ senderId: id }, { recipientId: id }] }, order: [['createdAt', 'DESC']] }),
+      chatContacts(officialChatDirectory)
+    ]);
+    await BarangayMessage.update({ isRead: true }, { where: { recipientId: id, isRead: false } });
+    res.json({ data: await namedMessages(data, id), contacts });
+  } catch (error) { next(error); }
+};
+
+export const sendMessage = async (req, res, next) => {
+  try {
+    const senderId = req.session.userId;
+    if (!await activeInboxAdmin(senderId)) return res.status(403).json({ error: 'BPLO inbox access is unavailable.' });
+    const recipientId = Number(req.body?.recipientId) || 0;
+    const { message, subject } = chatContent(req.body, req.file);
+    if (!(await chatContacts({ ...officialChatDirectory, id: recipientId })).length) {
+      return res.status(422).json({ error: 'Choose an available owner or approved barangay official.' });
+    }
+    const data = await createChatMessage(BarangayMessage, { senderId, recipientId, subject, message }, req.file);
+    res.status(201).json({ data, message: 'Message sent.' });
   } catch (error) { next(error); }
 };

@@ -1,3 +1,4 @@
+import { chatContacts, chatContent, conversationPair, createChatMessage } from '../services/chatMessages.js';
 import { paidCorrectionTarget } from '../services/paidPaymentCorrection.js';
 import { PaymentAuditLog } from '../models/paymentModels.js';
 import { approvedReservations } from '../services/ownerIncomeRecords.js';
@@ -789,24 +790,34 @@ export const getMessages = async (req, res, next) => {
     const data = [...direct,...official].sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
     await BarangayMessage.update({isRead:true},{where:{recipientId:id,isRead:false}});
     await OwnerMessage.update({ isRead: true }, { where: { recipientId: id, isRead: false } });
-    res.json({ data: await namedMessages(data, id) });
+    const tenantLinks = await OwnerTenant.findAll({
+      where: { ownerId: id, tenantUserId: { [Op.ne]: null }, status: 'active' },
+      attributes: ['tenantUserId'], raw: true
+    });
+    const contacts = await chatContacts({ id: tenantLinks.map(tenant => tenant.tenantUserId), accountType: 'tenant' });
+    res.json({ data: await namedMessages(data, id), contacts });
   } catch (err) { next(err); }
 };
 
 export const sendMessage = async (req, res, next) => {
   try {
-    const recipient = await User.findByPk(req.body.recipientId);
-    const message = String(req.body.message || '').trim();
-    if (!recipient || recipient.isArchived || recipient.isSuspended || recipient.id === Number(oid(req)) || !message || message.length > 5000) return res.status(422).json({ error: 'Select a recipient and enter a message up to 5,000 characters.' });
-    const prior = await OwnerMessage.count({ where: { [Op.or]: [{ senderId: oid(req), recipientId: recipient.id }, { senderId: recipient.id, recipientId: oid(req) }] } });
-    const tenant = await OwnerTenant.count({ where: { ownerId: oid(req), tenantUserId: recipient.id } });
-    const officialConversation = await BarangayMessage.count({ where: { [Op.or]: [{senderId:oid(req),recipientId:recipient.id},{senderId:recipient.id,recipientId:oid(req)}] } });
-    if (officialConversation && ['barangay','super_admin','bplo_admin'].includes(recipient.accountType)) {
-      const data = await BarangayMessage.create({senderId:oid(req),recipientId:recipient.id,message,subject:String(req.body.subject||'').slice(0,255)||null});
-      return res.status(201).json({data,message:'Message sent.'});
+    const senderId = oid(req);
+    const { message, subject } = chatContent(req.body, req.file);
+    const recipient = await User.findByPk(Number(req.body.recipientId) || 0);
+    if (!recipient || recipient.isArchived || recipient.isSuspended || recipient.id === Number(senderId)) {
+      return res.status(422).json({ error: 'Select an available recipient.' });
     }
-    if (!prior && !tenant) return res.status(403).json({ error: 'Choose one of your existing conversations or tenants.' });
-    const data = await OwnerMessage.create({ recipientId: recipient.id, message, subject: String(req.body.subject || '').slice(0,255) || null, senderId: oid(req), ownerId: oid(req) });
+    const pair = conversationPair(senderId, recipient.id);
+    const values = { recipientId: recipient.id, message, subject, senderId };
+    if (['barangay', 'super_admin', 'bplo_admin'].includes(recipient.accountType) && await BarangayMessage.count({ where: pair })) {
+      const data = await createChatMessage(BarangayMessage, values, req.file);
+      return res.status(201).json({ data, message: 'Message sent.' });
+    }
+    if (recipient.accountType !== 'tenant' || (!await OwnerMessage.count({ where: pair }) &&
+      !await OwnerTenant.count({ where: { ownerId: senderId, tenantUserId: recipient.id } }))) {
+      return res.status(403).json({ error: 'Choose one of your existing conversations or tenants.' });
+    }
+    const data = await createChatMessage(OwnerMessage, { ...values, ownerId: senderId }, req.file);
     res.status(201).json({ data, message: 'Message sent.' });
   } catch (err) { next(err); }
 };

@@ -56,6 +56,7 @@ export const BarangayMessage = sequelize.define('BarangayMessage', {
   subject: { type: DataTypes.STRING, allowNull: true },
   message: { type: DataTypes.TEXT, allowNull: false },
   isRead: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  attachmentUrl: { type: DataTypes.STRING, allowNull: true },
 }, { tableName: 'BploMessages' });
 
 export const BarangayNotification = sequelize.define('BarangayNotification', {

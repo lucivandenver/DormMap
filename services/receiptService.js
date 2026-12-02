@@ -31,7 +31,7 @@ export const createPaymentReceipt = async ({
 
 const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
-export const generateReceiptHtml = ({ receipt, payment, tenant, owner, room }) => {
+export const generateReceiptHtml = ({ receipt, payment, tenant, owner, room, boardingHouse }) => {
   return `
     <!DOCTYPE html>
     <html>
@@ -85,9 +85,9 @@ export const generateReceiptHtml = ({ receipt, payment, tenant, owner, room }) =
             <div style="font-size: 12px; color: #64748b;">${escapeHtml(tenant?.email || '')}</div>
           </div>
           <div>
-            <div class="label">Boarding House / Owner</div>
-            <div class="value">${escapeHtml(owner?.boardingHouseName || owner?.fullName || 'Boarding House Owner')}</div>
-            <div style="font-size: 12px; color: #64748b;">Room ${escapeHtml(room?.roomNumber || 'Assigned')}</div>
+            <div class="label">Boarding House</div>
+            <div class="value">${escapeHtml(boardingHouse?.name || owner?.boardingHouseName || 'Unavailable')}</div>
+            <div style="font-size: 12px; color: #64748b;">Owner ${escapeHtml(owner?.fullName || 'Unavailable')} · Room ${escapeHtml(room?.roomNumber || 'Assigned')}</div>
           </div>
         </div>
 

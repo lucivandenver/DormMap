@@ -1,3 +1,5 @@
+import { receiptPropertyNames, renderTenantReceipt, tenantReceiptStays } from '../services/rentReceiptService.js';
+import { chatContent, createChatMessage } from '../services/chatMessages.js';
 import { sequelize } from '../models/db.js';
 import { ownerPaymentConfig } from '../services/ownerPaymentConfig.js';
 import { rentBillPaid, rentBillRemaining, rentBillOutstanding } from '../services/paymentAmounts.js';
@@ -374,10 +376,7 @@ export const submitMoveOut = async (req, res, next) => {
 export const getPaymentHistory = async (req, res, next) => {
   try {
     const user = req.currentUser;
-    const tenantRec = await getTenantRecord(user);
-
-    const stays = await OwnerTenant.findAll({ where: { tenantUserId: user.id }, attributes: ['id', 'ownerId'] });
-    const stayIds = [...new Set([...stays.map(stay => stay.id), ...(tenantRec ? [tenantRec.id] : [])])];
+    const { current: tenantRec, stayIds } = await tenantReceiptStays(user);
     const { status = 'all' } = req.query;
     const where = { tenantId: { [Op.in]: stayIds } };
 
@@ -391,11 +390,10 @@ export const getPaymentHistory = async (req, res, next) => {
     const totalPaid = payments.reduce((s, p) => s + rentBillPaid(p), 0);
     const totalBalance = payments.filter(p => p.status === 'pending').reduce((s, p) => s + rentBillOutstanding(p), 0);
 
-    const owners = await User.findAll({ where: { id: { [Op.in]: [...new Set(stays.map(stay => stay.ownerId))] } }, attributes: ['id', 'boardingHouseName'] });
-    const houseByStay = new Map(stays.map(stay => [stay.id, owners.find(owner => owner.id === stay.ownerId)?.boardingHouseName]));
+    const properties = await receiptPropertyNames(payments);
     const owner = tenantRec ? await User.findByPk(tenantRec.ownerId, { attributes: ['paymentMethods', 'gcashQrCode', 'qrPhCode'] }) : null;
     res.json({
-      payments: payments.map(payment => ({ ...payment.toJSON(), remainingAmount: rentBillRemaining(payment), confirmedAmount: rentBillPaid(payment), boardingHouseName: houseByStay.get(payment.tenantId) || null, currentStay: payment.tenantId === tenantRec?.id })),
+      payments: payments.map(payment => ({ ...payment.toJSON(), remainingAmount: rentBillRemaining(payment), confirmedAmount: rentBillPaid(payment), ...properties.get(payment.id), currentStay: payment.tenantId === tenantRec?.id })),
       paymentOptions: ownerPaymentConfig(owner),
       advanceRentAmount: Number(tenantRec?.monthlyRent) || null,
       today: manilaToday(),
@@ -404,6 +402,19 @@ export const getPaymentHistory = async (req, res, next) => {
       tenantRecord: tenantRec
     });
   } catch (err) { next(err); }
+};
+
+export const downloadTenantReceipt = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.sendStatus(404);
+    const { stayIds } = await tenantReceiptStays(req.currentUser);
+    const bill = await OwnerPayment.findOne({ where: { id, tenantId: { [Op.in]: stayIds } } });
+    if (!bill || rentBillPaid(bill) <= 0) return res.status(404).json({ error: 'No confirmed receipt is available.' });
+    const property = (await receiptPropertyNames([bill])).get(bill.id);
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.attachment(`DormMap-Receipt-${bill.id}.html`).send(renderTenantReceipt(bill, req.currentUser, property));
+  } catch (error) { next(error); }
 };
 
 export const submitAdvancePayment = async (req, res, next) => {
@@ -591,7 +602,7 @@ export const getConversations = async (req, res, next) => {
         address: o.boardingHouseAddress || o.barangay || '',
         profilePicture: o.profilePicture || null,
         contactNumber: o.contactNumber || null,
-        lastMessage: lastMsg ? lastMsg.message : (app ? `Applied for stay (${app.status.replace(/_/g, ' ')})` : 'Inquiry conversation opened'),
+        lastMessage: lastMsg ? (lastMsg.message || (lastMsg.attachmentUrl ? 'Photo' : '')) : (app ? `Applied for stay (${app.status.replace(/_/g, ' ')})` : 'Inquiry conversation opened'),
         lastMessageTime: lastMsg ? lastMsg.createdAt : (app ? app.createdAt : null),
         lastMessageIsMe: lastMsg ? lastMsg.senderId === user.id : false,
         unreadCount,
@@ -665,7 +676,8 @@ export const getMessages = async (req, res, next) => {
       return res.json({ messages: [], owner: null });
     }
 
-    const owner = await User.findByPk(targetOwnerId, {
+    const owner = await User.findOne({
+      where: { id: targetOwnerId, accountType: 'boarding_house_owner' },
       attributes: ['id', 'fullName', 'boardingHouseName', 'boardingHouseAddress', 'profilePicture', 'contactNumber', 'barangay']
     });
 
@@ -705,12 +717,13 @@ export const getMessages = async (req, res, next) => {
 export const sendMessage = async (req, res, next) => {
   try {
     const user = req.currentUser;
-    const { message, subject, ownerId: bodyOwnerId } = req.body;
-    if (!message || !message.trim()) {
-      return res.status(400).json({ error: 'Message text cannot be empty.' });
-    }
+    const { message, subject } = chatContent(req.body, req.file);
+    const bodyOwnerId = req.body.ownerId;
 
-    let ownerId = bodyOwnerId ? parseInt(bodyOwnerId, 10) : null;
+    let ownerId = bodyOwnerId ? Number(bodyOwnerId) : null;
+    if (bodyOwnerId && (!Number.isSafeInteger(ownerId) || ownerId < 1)) {
+      return res.status(422).json({ error: 'Select a valid landlord.' });
+    }
     if (!ownerId) {
       const tenantRec = await getTenantRecord(user);
       ownerId = tenantRec?.ownerId;
@@ -738,19 +751,25 @@ export const sendMessage = async (req, res, next) => {
       return res.status(400).json({ error: 'Please select a landlord to start messaging.' });
     }
 
-    const newMessage = await OwnerMessage.create({
+    const recipient = await User.findOne({
+      where: { id: ownerId, accountType: 'boarding_house_owner', isArchived: false, isSuspended: false },
+      attributes: ['id']
+    });
+    if (!recipient) return res.status(404).json({ error: 'Landlord is unavailable.' });
+
+    const newMessage = await createChatMessage(OwnerMessage, {
       ownerId: ownerId,
       senderId: user.id,
       recipientId: ownerId,
-      message: message.trim(),
+      message,
       subject: subject || 'Tenant Inquiry Message',
       isRead: false
-    });
+    }, req.file);
 
     await OwnerNotification.create({
       ownerId: ownerId,
       title: 'New Message from Tenant',
-      body: `${user.fullName}: "${message.trim().substring(0, 60)}..."`,
+      body: `${user.fullName}: "${message ? message.slice(0, 60) : 'Photo attachment'}"`,
       type: 'message',
       link: '#messages'
     }).catch(error => console.error('Message notification failed:', error.message));

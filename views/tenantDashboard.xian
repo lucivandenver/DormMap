@@ -1,4 +1,5 @@
 {{> head}}
+<script src="/js/portal-messaging.js?v=1"></script>
 <script src="/js/rent-payment-history.js"></script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -93,7 +94,7 @@
 
   <!-- Header Navigation -->
   <header class="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md lg:px-6 shadow-xs">
-    <div class="flex items-center gap-3">
+    <div class="flex min-w-0 items-center gap-2 sm:gap-3">
       <button id="menuToggle" aria-label="Toggle Navigation Menu" class="rounded-xl p-2 text-slate-600 hover:bg-slate-100 lg:hidden focus:outline-none transition active:scale-95">
         <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
@@ -104,15 +105,13 @@
           <span class="-mt-0.5 text-[10px] font-semibold uppercase leading-tight tracking-wider text-emerald-700">Tenant Portal</span>
         </div>
       </div>
-      <span class="hidden md:inline-block text-slate-300 mx-1">|</span>
-      <span class="hidden md:inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-900 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span>My Rental Space</span>
-      </span>
+      <span class="hidden text-slate-300 md:inline" aria-hidden="true">|</span>
+      <h1 id="breadcrumbCurrent" class="sr-only truncate text-sm font-semibold text-slate-700 md:not-sr-only">Dashboard</h1>
     </div>
 
     <!-- Header Actions -->
-    <div class="flex items-center gap-3">
+    <div class="flex shrink-0 items-center gap-3">
+      <time id="currentDateDisplay" class="hidden whitespace-nowrap text-xs font-medium text-slate-500 xl:block"></time>
       <!-- Quick Notification Toggle -->
       <button id="quickNotifBtn" onclick="switchTab('notifications')" title="Activity" class="relative p-2 text-slate-600 hover:bg-slate-100 rounded-xl transition">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
@@ -253,30 +252,8 @@
     <div class="w-full max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
       
       <!-- Breadcrumb Bar -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white px-5 py-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div class="flex items-center gap-2 text-xs font-semibold text-slate-500">
-          <span class="hover:text-emerald-800 transition">Tenant Portal</span>
-          <span>/</span>
-          <span id="breadcrumbCurrent" class="text-emerald-950 font-bold capitalize">Dashboard</span>
-        </div>
-        <div class="text-xs text-slate-500 font-medium flex items-center gap-1.5" id="currentDateDisplay"></div>
-      </div>
-
       <!-- TAB 1: DASHBOARD OVERVIEW -->
       <div id="tab-dashboard" class="tab-content space-y-6">
-        <!-- Overview Banner -->
-        <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-950 via-emerald-900 to-slate-900 p-6 md:p-8 text-white shadow-lg">
-          <div class="relative z-10 max-w-2xl space-y-3">
-            <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3.5 py-1 text-xs font-bold text-emerald-300 border border-emerald-500/30 backdrop-blur-md">
-              👋 Welcome back, {{userName}}
-            </span>
-            <h1 class="text-xl md:text-2xl font-black tracking-tight text-white">Your Rental Space Overview</h1>
-            <p class="text-slate-300 text-xs sm:text-sm leading-relaxed">
-              Track your room status, monthly payments, outstanding balance, maintenance concerns, and landlord announcements in real-time.
-            </p>
-          </div>
-        </div>
-
         <!-- Applications & Pending Status Hub -->
         <div id="pendingNoticeBanner" class="hidden p-6 rounded-3xl bg-gradient-to-br from-amber-50/90 to-amber-100/50 border border-amber-300/80 text-amber-950 shadow-sm animate-in fade-in duration-200 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-amber-200/80">
@@ -744,7 +721,7 @@
 
       <!-- TAB 6: MESSAGING (Messenger-Style Multi-Conversation) -->
       <div id="tab-messaging" class="tab-content hidden space-y-6">
-        <div class="bg-white rounded-3xl border border-slate-200/80 shadow-xs h-[640px] flex overflow-hidden">
+        <div class="flex h-[min(640px,calc(100dvh-9rem))] min-h-[22rem] overflow-hidden rounded-3xl border border-slate-200/80 bg-white shadow-xs">
           
           <!-- Left Column: Conversations List (Messenger-Style) -->
           <div class="w-full sm:w-80 md:w-96 border-r border-slate-200/80 flex flex-col bg-slate-50/50" id="chatLeftPane">
@@ -755,7 +732,7 @@
                 <span id="convoCountBadge" class="text-[10px] font-bold px-2.5 py-0.5 bg-emerald-50 text-emerald-800 rounded-full border border-emerald-200">0 Landlords</span>
               </div>
               <div class="relative">
-                <input type="text" id="convoSearchInput" oninput="filterConversations(this.value)" placeholder="Search landlord or boarding house..." class="w-full pl-8 pr-3 py-2 bg-slate-100 rounded-xl text-xs border border-transparent focus:bg-white focus:border-emerald-600 focus:outline-none transition">
+                <input type="search" id="convoSearchInput" aria-label="Search landlord or boarding house" oninput="filterConversations(this.value, true)" placeholder="Search landlord or boarding house..." class="w-full pl-8 pr-3 py-2 bg-slate-100 rounded-xl text-xs border border-transparent focus:bg-white focus:border-emerald-600 focus:outline-none transition">
                 <svg class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
               </div>
             </div>
@@ -797,10 +774,10 @@
             </div>
 
             <!-- Chat Input Bar -->
-            <form id="chatForm" onsubmit="handleSendMessage(event)" class="p-3 bg-white border-t border-slate-200/80 flex items-center gap-2">
-              <input type="hidden" id="chatActiveOwnerId">
-              <input type="text" id="chatInput" placeholder="Type your message to the landlord..." class="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600/20">
-              <button type="submit" class="px-5 py-2.5 bg-emerald-950 text-white rounded-xl text-xs font-bold hover:bg-emerald-900 transition active:scale-95 flex items-center gap-1.5 shadow-sm">
+            <form id="chatForm" onsubmit="handleSendMessage(event)" class="p-2 bg-white border-t border-slate-200/80 flex flex-wrap items-center gap-1 sm:gap-2 sm:p-3">
+              {{> messageAttachmentControls}}
+              <input type="text" id="chatInput" maxlength="5000" aria-label="Message" placeholder="Type a message…" class="min-w-0 flex-1 px-2 sm:px-4 py-2.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600/20">
+              <button type="submit" class="px-3 py-2.5 bg-emerald-950 text-white rounded-xl text-xs font-bold hover:bg-emerald-900 disabled:opacity-50 transition active:scale-95 flex items-center gap-1.5 shadow-sm">
                 <span>Send</span>
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg>
               </button>
@@ -1264,7 +1241,7 @@
     if (targetTab) targetTab.classList.remove('hidden');
     if (targetBtn) targetBtn.classList.add('active');
 
-    document.getElementById('breadcrumbCurrent').innerText = tabId.replace('-', ' ');
+    document.getElementById('breadcrumbCurrent').textContent = targetBtn?.querySelector('span')?.textContent || 'Dashboard';
 
     if (tabId === 'dashboard') loadOverview();
     else if (tabId === 'my-room') loadRoomAndHistory();
@@ -1675,25 +1652,38 @@
     const bill = tenantBills.find(item => item.id === id);
     if (!bill) return;
     const { month, reference, status, paidDate, method, installments } = bill;
-    const amount = Number(bill.confirmedAmount);
+    const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+    const receiptTitle = status === 'paid' ? 'Rental Payment Receipt' : 'Partial Payment Receipt';
     Swal.fire({
-      title: status === 'paid' ? 'Official Receipt' : 'Payment details',
-      icon: 'info',
+      title: receiptTitle,
       html: `
-        <div class="text-left space-y-2 text-xs border-t border-slate-100 pt-3">
-          <p><strong>Month/Period:</strong> ${escapeMessage(month || '—')}</p>
-          <p><strong>Total confirmed:</strong> ₱${amount.toFixed(2)}</p>
-          <p><strong>Remaining balance:</strong> ₱${Number(bill.remainingAmount).toFixed(2)}</p>
-          ${installments?.length ? '<h3 class="pt-2 font-bold">Confirmed payments</h3><ul data-rent-installments></ul>' : `
-            <p><strong>Method:</strong> ${escapeMessage(method === 'Cash' ? 'Cash on Hand' : method || '—')}</p>
-            <p><strong>Date received:</strong> ${escapeMessage(paidDate || '—')}</p>
-            ${reference ? `<p><strong>Reference number:</strong> ${escapeMessage(reference)}</p>` : ''}`}
-        </div>
-      `,
-      didOpen: popup => {
-        const history = popup.querySelector('[data-rent-installments]');
-        if (history) window.renderRentInstallments(history, installments);
-      },
+        <div class="space-y-3 text-left text-xs text-slate-700 sm:text-sm">
+          <div class="flex items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-emerald-50 px-3 py-2">
+            <span class="font-bold text-emerald-900">DormMap</span>
+            <span class="text-emerald-800">Payment record #${Number(bill.id)}</span>
+          </div>
+          <dl class="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 p-3">
+            <div><dt class="text-xs text-slate-500">Boarding house</dt><dd class="break-words font-semibold text-slate-900">${escapeMessage(bill.boardingHouseName || 'Unavailable')}</dd></div>
+            <div><dt class="text-xs text-slate-500">Property owner</dt><dd class="break-words font-semibold text-slate-900">${escapeMessage(bill.ownerName || 'Unavailable')}</dd></div>
+            <div><dt class="text-xs text-slate-500">Billing period</dt><dd class="font-semibold text-slate-900">${escapeMessage(month || '—')}</dd></div>
+          </dl>
+          <dl class="grid grid-cols-2 gap-3 rounded-xl bg-slate-100 p-3">
+            <div><dt class="text-xs text-slate-600">Total confirmed</dt><dd class="text-base font-bold text-emerald-900">${peso.format(bill.confirmedAmount)}</dd></div>
+            <div><dt class="text-xs text-slate-600">Remaining balance</dt><dd class="text-base font-bold text-slate-900">${peso.format(bill.remainingAmount)}</dd></div>
+          </dl>
+          <div class="rounded-xl border border-slate-200 p-3">
+            <h3 class="mb-1 font-bold text-slate-900">Confirmed payments</h3>
+            <ul data-rent-installments></ul>
+          </div>
+          <div class="text-right">
+            <a href="/tenant-dashboard/api/payments/${Number(bill.id)}/receipt" download class="inline-flex items-center gap-2 rounded-lg border border-emerald-200 bg-white px-3 py-2 font-bold text-emerald-800 hover:bg-emerald-50">
+              <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+              Download Receipt
+            </a>
+          </div>
+        </div>`,
+      didOpen: popup => window.renderRentInstallments(popup.querySelector('[data-rent-installments]'),
+        installments?.length ? installments : [{ amount: Number(bill.confirmedAmount), method: method || 'Payment', paidDate, reference }]),
       confirmButtonColor: '#023020',
       confirmButtonText: 'Close'
     });
@@ -1999,6 +1989,9 @@
 
   // ── Messenger-Style Conversations ─────────────────────────────────────────
 
+  const tenantChatForm = document.getElementById('chatForm');
+  const tenantComposer = tenantChatForm ? DormMapMessages.composer(tenantChatForm, document.getElementById('chatInput')) : null;
+  let tenantSending = false;
   let allConversations = [];
   let activeChatOwnerId = null;
   let messagePollInterval = null;
@@ -2015,10 +2008,10 @@
       const badge = document.getElementById('convoCountBadge');
       if (badge) badge.innerText = `${allConversations.length} Landlord${allConversations.length !== 1 ? 's' : ''}`;
 
-      renderConversationList(allConversations);
+      filterConversations(document.getElementById('convoSearchInput').value);
 
       // Auto-select conversation
-      const targetId = autoSelectOwnerId || (allConversations.length > 0 ? allConversations[0].ownerId : null);
+      const targetId = autoSelectOwnerId || activeChatOwnerId || (window.innerWidth >= 640 ? allConversations[0]?.ownerId : null);
       if (targetId) selectConversation(targetId);
     } catch (err) {
       console.error('Conversations error:', err);
@@ -2067,7 +2060,8 @@
     }).join('');
   }
 
-  function filterConversations(query) {
+  function filterConversations(query, resetPage = false) {
+    if (resetPage) window.DormMapPagination?.reset(document.getElementById('conversationList'));
     const q = query.trim().toLowerCase();
     const filtered = q ? allConversations.filter(c =>
       (c.ownerName||'').toLowerCase().includes(q) ||
@@ -2077,8 +2071,9 @@
   }
 
   async function selectConversation(ownerId) {
+    if (tenantSending) return;
+    if (Number(activeChatOwnerId) !== Number(ownerId)) tenantComposer.reset();
     activeChatOwnerId = ownerId;
-    document.getElementById('chatActiveOwnerId').value = ownerId;
 
     // Highlight active in list
     const convo = allConversations.find(c => c.ownerId == ownerId);
@@ -2109,7 +2104,7 @@
     }
 
     // Re-render conversation list to reflect active state
-    renderConversationList(allConversations);
+    filterConversations(document.getElementById('convoSearchInput').value);
 
     await loadChatMessages(ownerId);
 
@@ -2126,6 +2121,7 @@
       const res = await fetch(`/tenant-dashboard/api/messages?ownerId=${ownerId}`);
       const data = await res.json();
 
+      if (Number(activeChatOwnerId) !== Number(ownerId)) return;
       if (!data.messages || data.messages.length === 0) {
         chatBox.innerHTML = `<p class="text-center text-slate-400 py-12 text-xs">No messages yet. Say hello to your landlord! 👋</p>`;
         return;
@@ -2139,7 +2135,8 @@
         return `
           <div class="flex flex-col ${ isMe ? 'items-end' : 'items-start' }">
             <div class="max-w-[78%] px-4 py-2.5 rounded-2xl ${ isMe ? 'bg-emerald-950 text-white rounded-br-sm shadow-xs' : 'bg-slate-100 text-slate-900 rounded-bl-sm' }">
-              <p class="text-xs leading-relaxed">${escapeMessage(m.message)}</p>
+              ${m.message ? `<p class="whitespace-pre-wrap break-words text-xs leading-relaxed">${escapeMessage(m.message)}</p>` : ''}
+              ${DormMapMessages.imageMarkup(m.attachmentUrl)}
             </div>
             <span class="text-[10px] text-slate-400 mt-0.5">${time}</span>
           </div>
@@ -2150,42 +2147,40 @@
     } catch (err) { console.error('Chat load error:', err); }
   }
 
-  async function handleSendMessage(e) {
-    e.preventDefault();
-    const input = document.getElementById('chatInput');
-    const ownerId = document.getElementById('chatActiveOwnerId')?.value;
-    const text = (input?.value || '').trim();
-    if (!text) return;
-    if (!ownerId) {
-      DormMapFeedback.show('Please select a landlord conversation first.', 'success');
-      return;
-    }
-
+  async function handleSendMessage(event) {
+    event.preventDefault();
+    if (tenantSending) return;
+    const ownerId = activeChatOwnerId;
+    if (!ownerId) return DormMapFeedback.show('Select a landlord conversation first.', 'error');
+    const payload = tenantComposer.payload({ ownerId });
+    if (!payload) return;
+    const send = tenantChatForm.querySelector('[type=submit]');
+    send.disabled = tenantSending = true;
     try {
-      const res = await fetch('/tenant-dashboard/api/messages', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, ownerId: ownerId })
-      });
-      if (res.ok) {
-        if (input) input.value = '';
-        await loadChatMessages(ownerId);
-        // Refresh conversation list to update last message
-        const convRes = await fetch('/tenant-dashboard/api/conversations');
+      const res = await fetch('/tenant-dashboard/api/messages', { method: 'POST', body: payload });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || 'Unable to send message.');
+      }
+      tenantComposer.reset();
+      await loadChatMessages(ownerId);
+      const convRes = await fetch('/tenant-dashboard/api/conversations');
+      if (convRes.ok) {
         const convData = await convRes.json();
         allConversations = convData.conversations || [];
-        renderConversationList(allConversations);
-      } else {
-        const data = await res.json();
-        DormMapFeedback.show(data.error || 'Failed to send message.', 'error');
+        filterConversations(document.getElementById('convoSearchInput').value);
       }
-    } catch (err) {
-      DormMapFeedback.show('Please try again.', 'error');
+    } catch (error) {
+      DormMapFeedback.show(error.message || 'Unable to send message.', 'error');
+    } finally {
+      send.disabled = tenantSending = false;
     }
   }
 
   function backToConversationList() {
+    if (tenantSending) return;
     activeChatOwnerId = null;
+    tenantComposer.reset();
     if (messagePollInterval) { clearInterval(messagePollInterval); messagePollInterval = null; }
     const left = document.getElementById('chatLeftPane');
     const right = document.getElementById('chatRightPane');
@@ -2356,5 +2351,6 @@ async function loadLegacyNotifications() {
     }
   }
 </script>
+{{#unless isSuspended}}{{> dormigoWidget}}{{/unless}}
 </body>
 </html>

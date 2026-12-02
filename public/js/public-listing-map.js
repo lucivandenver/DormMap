@@ -6,7 +6,6 @@
   const form = byId('listingFilters');
   const nameInput = byId('listingSearch');
   const suggestions = byId('listingSuggestions');
-  const refreshButton = byId('refreshListings');
   const cardsButton = byId('showListingCards');
   const fields = { q: nameInput, barangay: byId('listingBarangay'), type: byId('listingType'),
     min: byId('listingMinPrice'), max: byId('listingMaxPrice'), place: byId('listingPlace') };
@@ -194,16 +193,15 @@
 
   async function draw(fit) {
     const version = ++drawVersion;
-    if (!applied) {
-      pins?.clearLayers();
-      map?.setView(center, 13);
-      results.replaceChildren();
-      updateCardVisibility();
-      status.textContent = 'Press Filter to show listings.';
-      return;
-    }
     if (!loaded) {
       status.textContent = 'Loading listings…';
+      return;
+    }
+    if (!applied) {
+      drawPins([], null, null, fit);
+      const count = houses.length;
+      status.textContent = `${count} verified boarding house${count === 1 ? '' : 's'}. Use Filter to show pins.`;
+      renderResults(houses);
       return;
     }
     const { q, barangay, type, min, max, place: placeName, listing, matches, availableRates } = applied;
@@ -233,8 +231,12 @@
     const filtered = error ? [] : DormMapSearch.filter(pool, { query: listing ? '' : q, barangay, type, minimum, maximum, place });
     drawPins(filtered, place, listing, fit);
     status.textContent = error || `${filtered.length} verified boarding house${filtered.length === 1 ? '' : 's'} found.`;
-    results.innerHTML = filtered.map(renderCard).join('') || (!error && !applied.mapOnly
-      ? '<p class="col-span-full rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">No verified boarding houses match those filters.</p>' : '');
+    renderResults(filtered, !error && !applied.mapOnly ? 'No verified boarding houses match those filters.' : '');
+  }
+
+  function renderResults(listings, emptyMessage = 'No verified boarding houses are listed yet.') {
+    results.innerHTML = listings.map(renderCard).join('') || (emptyMessage
+      ? `<p class="col-span-full rounded-2xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-600">${emptyMessage}</p>` : '');
     updateCardVisibility();
   }
 
@@ -256,7 +258,9 @@
     showCards = true;
     closeSuggestions();
     updateUrl();
-    draw(true);
+    window.DormMapPagination?.reset(results);
+    if (loaded) draw(true);
+    else refresh(true);
   };
 
   function setOptions(input, options) {
@@ -272,13 +276,12 @@
     pendingFit ||= fit;
     if (loading) return;
     loading = true;
-    refreshButton.disabled = true;
     try {
       const [catalog, institutions] = await Promise.all([
         fetch('/api/boarding-houses', { cache: 'no-store' }),
         fetch('/api/institutions', { cache: 'no-store' }).catch(() => null)
       ]);
-      if (!catalog.ok) throw new Error('Unable to load listings. Click Refresh to try again.');
+      if (!catalog.ok) throw new Error('Unable to load listings. Please try again in a moment.');
       const data = await catalog.json();
       houses = data.filter(house => house.registrationStatus === 'registered');
       if (institutions?.ok) {
@@ -302,10 +305,8 @@
       status.textContent = error.message;
     } finally {
       loading = false;
-      refreshButton.disabled = false;
     }
   }
-  refreshButton.onclick = () => { placeLookup.clear(); refresh(true); };
   refresh(true);
   const events = new EventSource('/api/landing/events');
   let refreshTimer;

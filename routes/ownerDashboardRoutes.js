@@ -1,3 +1,4 @@
+import { messageImageUpload } from '../middleware/messageImageUpload.js';
 import { GALLERY_CATEGORIES } from '../services/propertyPhotoService.js';
 import { uploadDir } from '../config/storage.js';
 import express from 'express';
@@ -105,7 +106,7 @@ router.patch('/api/inquiries/:id/archive', controller.archiveInquiry);
 router.get('/api/maintenance', controller.getMaintenance);
 router.patch('/api/maintenance/:id', controller.updateMaintenance);
 router.get('/api/messages', controller.getMessages);
-router.post('/api/messages', controller.sendMessage);
+router.post('/api/messages', messageImageUpload, controller.sendMessage);
 
 // Notifications
 router.get('/api/notifications', controller.getNotifications);

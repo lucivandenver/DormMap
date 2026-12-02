@@ -1,3 +1,4 @@
+import { chatContacts, chatContent, conversationPair, createChatMessage } from '../services/chatMessages.js';
 import { applicationPreviewRecords, ownerReviewDetails, ownerReviewAttributes } from '../services/ownerApplicationDetails.js';
 import { administrativeProperties } from '../services/administrativeProperties.js';
 import { deleteSuspendedOwner, mayDeleteSuspendedOwner, suspendedOwnerConfirmation } from '../services/suspendedOwnerCleanup.js';
@@ -783,33 +784,36 @@ export const mapHouses = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
-export const messages = async (req, res, next) => { 
-  try { 
-    const data = await BarangayMessage.findAll({ 
-      where: { [Op.or]: [{ senderId: req.session.userId }, { recipientId: req.session.userId }] }, 
-      order: [['createdAt', 'DESC']] 
-    }); 
-    await BarangayMessage.update({ isRead: true }, { where: { recipientId: req.session.userId, isRead: false } }); 
-    res.json({ data: await namedMessages(data, req.session.userId) });
-  } catch (e) { next(e); } 
+export const messages = async (req, res, next) => {
+  try {
+    const id = req.session.userId;
+    const barangay = await barangayOf(req);
+    const [data, contacts] = await Promise.all([
+      BarangayMessage.findAll({ where: { [Op.or]: [{ senderId: id }, { recipientId: id }] }, order: [['createdAt', 'DESC']] }),
+      chatContacts(ownersWhere(barangay))
+    ]);
+    await BarangayMessage.update({ isRead: true }, { where: { recipientId: id, isRead: false } });
+    res.json({ data: await namedMessages(data, id), contacts });
+  } catch (error) { next(error); }
 };
 
-export const sendMessage = async (req, res, next) => { 
-  try { 
-    const barangay = await barangayOf(req); 
-    const recipient = await User.findOne({ where: { id: req.body.recipientId, ...ownersWhere(barangay) } }); 
-    if (!recipient) return res.status(422).json({ error: 'Recipient must be an owner in your barangay.' }); 
-    
-    const data = await BarangayMessage.create({ 
-      senderId: req.session.userId, 
-      recipientId: recipient.id, 
-      subject: req.body.subject || null, 
-      message: req.body.message 
-    }); 
-    
-    await audit(req, 'send_message', 'BarangayMessage', data.id, { recipientId: recipient.id }); 
-    res.status(201).json({ data, message: 'Message sent successfully.' }); 
-  } catch (e) { next(e); } 
+export const sendMessage = async (req, res, next) => {
+  try {
+    const senderId = req.session.userId;
+    const barangay = await barangayOf(req);
+    const recipient = await User.findByPk(Number(req.body?.recipientId) || 0);
+    const { message, subject } = chatContent(req.body, req.file);
+    const localOwner = recipient?.accountType === 'boarding_house_owner' &&
+      recipient.barangay?.trim().toLowerCase() === barangay.trim().toLowerCase();
+    const adminThread = ['bplo_admin', 'super_admin'].includes(recipient?.accountType) &&
+      await BarangayMessage.count({ where: conversationPair(senderId, recipient.id) });
+    if (!recipient || recipient.isArchived || recipient.isSuspended || (!localOwner && !adminThread)) {
+      return res.status(422).json({ error: 'Choose an owner in your barangay or an existing BPLO conversation.' });
+    }
+    const data = await createChatMessage(BarangayMessage, { senderId, recipientId: recipient.id, subject, message }, req.file);
+    await audit(req, 'send_message', 'BarangayMessage', data.id, { recipientId: recipient.id });
+    res.status(201).json({ data, message: 'Message sent successfully.' });
+  } catch (error) { next(error); }
 };
 
 export const notifications = async (req, res, next) => { 

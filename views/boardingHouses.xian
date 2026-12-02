@@ -27,9 +27,9 @@
     <section id="listingMapSection" class="scroll-mt-24" aria-label="Map of verified boarding houses">
       <div id="listingMap" class="relative isolate h-[min(65dvh,36rem)] min-h-[25rem] rounded-2xl bg-slate-200">
         <details id="listingMapTools" open class="admin-map-tools">
-          <summary>Map filters <span id="listingResultsStatus" role="status" class="ml-2 font-medium text-slate-500">Press Filter to show listings.</span></summary>
+          <summary>Map filters <span id="listingResultsStatus" role="status" class="ml-2 font-medium text-slate-500">Loading listings…</span></summary>
           <form id="listingFilters" class="mt-2">
-            <div class="grid grid-cols-2 gap-2 lg:grid-cols-[2fr_repeat(3,minmax(0,1fr))_minmax(9rem,1fr)]">
+            <div class="grid grid-cols-2 items-end gap-2 lg:grid-cols-[minmax(0,1.55fr)_repeat(3,minmax(0,1fr))_minmax(17.5rem,1.8fr)]">
               <div class="relative col-span-2 lg:col-span-1">
                 <label for="listingSearch" class="mb-1 block text-xs font-bold text-slate-600">Name</label>
                 <input id="listingSearch" type="search" placeholder="Search boarding house name" autocomplete="off" aria-controls="listingSuggestions" aria-expanded="false" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100">
@@ -37,16 +37,13 @@
               </div>
               <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Barangay</span><select id="listingBarangay" class="w-full rounded-xl border border-slate-200 bg-white px-2 py-2.5 text-sm"><option value="">All barangays</option></select></label>
               <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Boarding type</span><select id="listingType" class="w-full rounded-xl border border-slate-200 bg-white px-2 py-2.5 text-sm"><option value="">All types</option></select></label>
-              <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Nearby place</span><select id="listingPlace" class="w-full rounded-xl border border-slate-200 bg-white px-2 py-2.5 text-sm"><option value="">Any nearby place</option></select></label>
-              <div class="grid min-w-0 grid-cols-2 gap-2">
+              <label class="col-span-2 min-w-0 lg:col-span-1"><span class="mb-1 block text-xs font-bold text-slate-600">Nearby place</span><select id="listingPlace" class="w-full rounded-xl border border-slate-200 bg-white px-2 py-2.5 text-sm"><option value="">Any nearby place</option></select></label>
+              <div class="col-span-2 grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto_auto] items-end gap-2 lg:col-span-1">
                 <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Min price</span><input id="listingMinPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="₱0" class="w-full rounded-xl border border-slate-200 px-2 py-2.5 text-sm"></label>
                 <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Max price</span><input id="listingMaxPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Any" class="w-full rounded-xl border border-slate-200 px-2 py-2.5 text-sm"></label>
+                <button type="submit" class="rounded-xl border border-emerald-700 bg-emerald-700 px-2.5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 sm:px-3">Filter</button>
+                <button id="resetListingFilters" type="button" class="rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-sm font-semibold hover:border-emerald-300 sm:px-3">Reset</button>
               </div>
-            </div>
-            <div class="mt-2.5 flex flex-wrap gap-2">
-              <button type="submit" class="rounded-xl bg-emerald-700 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-800">Filter</button>
-              <button id="resetListingFilters" type="button" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:border-emerald-300">Reset</button>
-              <button id="refreshListings" type="button" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:border-emerald-300 disabled:opacity-60">Refresh</button>
             </div>
           </form>
         </details>
@@ -57,5 +54,5 @@
     <section id="allBoardingHouseListings" data-paginate data-page-size="6" class="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite"></section>
   </main>
 
-  <script src="/js/public-listing-map.js?v=1"></script>
+  <script src="/js/public-listing-map.js?v=2"></script>
 </body>
