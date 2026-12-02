@@ -51,6 +51,8 @@ export const User = sequelize.define("User", {
   paymentMethods: { type: DataTypes.TEXT, allowNull: true },
   rentPerRoom: { type: DataTypes.DECIMAL(10,2), allowNull: true },
   rentPerHead: { type: DataTypes.DECIMAL(10,2), allowNull: true },
+  rentPerRoomLabel: { type: DataTypes.STRING(120), allowNull: true },
+  rentPerHeadLabel: { type: DataTypes.STRING(120), allowNull: true },
   gcashNumber: { type: DataTypes.STRING, allowNull: true },
   gcashName: { type: DataTypes.STRING, allowNull: true },
   gcashQrCode: { type: DataTypes.TEXT, allowNull: true },

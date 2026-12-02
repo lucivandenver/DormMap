@@ -1,3 +1,4 @@
+import { listingRentUpdates } from '../services/listingRentRates.js';
 import { chatContacts, chatContent, conversationPair, createChatMessage } from '../services/chatMessages.js';
 import { paidCorrectionTarget } from '../services/paidPaymentCorrection.js';
 import { PaymentAuditLog } from '../models/paymentModels.js';
@@ -174,13 +175,6 @@ export const overview = async (req, res, next) => {
 
 // ─── Profile ─────────────────────────────────────────────────────────────────
 
-function validatedRate(raw, label) {
-  if (raw === null || raw === undefined || String(raw).trim() === '') return null;
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value < 0 || value > 10000000) fail(`Enter a valid monthly rent per ${label}.`, 422);
-  return value;
-}
-
 export const getProfile = async (req, res, next) => {
   try {
     const user = await User.findByPk(oid(req), { attributes: { exclude: ['password', 'verificationToken', 'resetPasswordToken'] } });
@@ -203,9 +197,7 @@ export const updateProfile = async (req, res, next) => {
     ];
     const updates = {};
     allowed.forEach(k => { if (req.body[k] !== undefined) updates[k] = req.body[k]; });
-    for (const field of ['rentPerRoom', 'rentPerHead']) {
-      if (field in updates) updates[field] = validatedRate(updates[field], field === 'rentPerRoom' ? 'room' : 'head');
-    }
+    Object.assign(updates, listingRentUpdates(updates));
     if (Object.hasOwn(updates, 'boardingHouseName')) {
       const name = typeof updates.boardingHouseName === 'string' ? updates.boardingHouseName.trim() : '';
       if (!name || name.length > 255) fail('Enter a boarding house name of up to 255 characters.');
@@ -236,7 +228,8 @@ async function ensurePrimaryProperty(owner, records, transaction) {
     address: owner.boardingHouseAddress || '', barangay: owner.barangay, description: owner.description,
     latitude: owner.boardingHouseLatitude || null, longitude: owner.boardingHouseLongitude || null,
     mapPin: owner.mapPin || null, picture: owner.boardingHousePicture || '', amenities: owner.amenities || '',
-    houseRules: owner.houseRules || '', rentPerRoom: owner.rentPerRoom, rentPerHead: owner.rentPerHead, isPrimary: true
+    houseRules: owner.houseRules || '', rentPerRoom: owner.rentPerRoom, rentPerHead: owner.rentPerHead,
+    rentPerRoomLabel: owner.rentPerRoomLabel, rentPerHeadLabel: owner.rentPerHeadLabel, isPrimary: true
   }, { transaction });
 }
 
@@ -285,7 +278,7 @@ export const createBoardingHouse = async (req, res, next) => {
         address: address || '', barangay, latitude, longitude,
         mapPin: `Lat ${latitude}, Lon ${longitude}`,
         picture: picture || '', description: description || '', amenities: amenities || '', houseRules: houseRules || '',
-        rentPerRoom: validatedRate(req.body.rentPerRoom, 'room'), rentPerHead: validatedRate(req.body.rentPerHead, 'head'),
+        ...listingRentUpdates(req.body),
         isPrimary: false, approvalStatus: 'pending'
       }, { transaction });
     });
@@ -303,7 +296,7 @@ export const updateBoardingHouse = async (req, res, next) => {
       if (!house) fail('Boarding house not found.', 404);
       if (req.body.barangay && req.body.barangay !== house.barangay) fail('An existing property cannot silently move jurisdictions. Register a separate branch or contact BPLO about a transfer.');
       const safeBody = Object.fromEntries(['name','address','latitude','longitude','picture','description','amenities','houseRules','propertyType','floorCount','rentPerRoom','rentPerHead'].filter(key => req.body[key] !== undefined).map(key => [key, req.body[key]]));
-      for (const field of ['rentPerRoom', 'rentPerHead']) if (field in safeBody) safeBody[field] = validatedRate(safeBody[field], field === 'rentPerRoom' ? 'room' : 'head');
+      Object.assign(safeBody, listingRentUpdates(safeBody));
       if ('propertyType' in safeBody || 'floorCount' in safeBody) { const metadata = propertyMetadata({ propertyType: safeBody.propertyType || house.propertyType, floorCount: safeBody.floorCount || house.floorCount || 1 }); safeBody.propertyType = metadata.propertyType; safeBody.floorCount = metadata.floorCount; }
       if (safeBody.floorCount && (await OwnerRoom.findAll({ where: { ownerId, boardingHouseId: house.id } })).some(room => floorNumber(room.floor) > safeBody.floorCount)) fail('Move or update rooms on higher floors before reducing this property’s floor count.');
       if (!house.isPrimary && ['rejected','revision_requested'].includes(house.approvalStatus)) safeBody.approvalStatus = 'pending';
@@ -320,7 +313,8 @@ export const updateBoardingHouse = async (req, res, next) => {
       if (house.isPrimary) await owner.update({
         boardingHouseName: house.name, boardingHouseAddress: house.address, boardingHouseLatitude: house.latitude,
         boardingHouseLongitude: house.longitude, mapPin: house.mapPin, description: house.description,
-        amenities: house.amenities, houseRules: house.houseRules, rentPerRoom: house.rentPerRoom, rentPerHead: house.rentPerHead
+        amenities: house.amenities, houseRules: house.houseRules, rentPerRoom: house.rentPerRoom, rentPerHead: house.rentPerHead,
+        rentPerRoomLabel: house.rentPerRoomLabel, rentPerHeadLabel: house.rentPerHeadLabel
       }, { transaction });
       return { house, safeBody };
     });
@@ -1389,7 +1383,7 @@ export const updateMyProfile = async (req, res, next) => {
     if (req.body.contactNumber) updates.contactNumber = req.body.contactNumber;
     if (req.body.gcashNumber !== undefined) updates.gcashNumber = req.body.gcashNumber;
     if (req.body.gcashName !== undefined) updates.gcashName = req.body.gcashName;
-    for (const field of ['rentPerRoom', 'rentPerHead']) if (req.body[field] !== undefined) updates[field] = validatedRate(req.body[field], field === 'rentPerRoom' ? 'room' : 'head');
+    Object.assign(updates, listingRentUpdates(req.body));
 
     const profilePic = req.files?.['profilePicture']?.[0];
     if (profilePic) updates.profilePicture = `/uploads/${profilePic.filename}`;

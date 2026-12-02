@@ -1,3 +1,4 @@
+import { listedRateBounds } from './listingRentRates.js';
 import { branchNumbers, orderBranches } from './propertyBranchesService.js';
 import { GALLERY_CATEGORIES } from './propertyPhotoService.js';
 import { activeTenantApplicationStatuses } from './tenantApplicationService.js';
@@ -70,7 +71,7 @@ export async function listTenantDorms(tenantId, query = {}, { includeUnregistere
     where: includeUnregistered ? { accountType: 'boarding_house_owner', isSuspended: false, isArchived: false, [Op.or]: [{ applicationStatus: { [Op.in]: ['approved','approved_barangay'] }, publicMapUnregistered: false }, { publicMapUnregistered: true, publicMapPublished: true }] } : approvedOwnerWhere,
     attributes: ['id', 'fullName', 'profilePicture', 'contactNumber', 'boardingHouseName', 'boardingHouseAddress',
       'boardingHousePicture', 'barangay', 'boardingHouseLatitude', 'boardingHouseLongitude', 'mapPin',
-      'rentalPriceMin', 'rentalPriceMax', 'rentPerRoom', 'rentPerHead', 'amenities', 'houseRules', 'roomTypes', 'paymentMethods', 'galleryImages', 'createdAt', 'publicMapUnregistered'],
+      'rentalPriceMin', 'rentalPriceMax', 'rentPerRoom', 'rentPerHead', 'rentPerRoomLabel', 'rentPerHeadLabel', 'amenities', 'houseRules', 'roomTypes', 'paymentMethods', 'galleryImages', 'createdAt', 'publicMapUnregistered'],
   });
   const ownerIds = owners.map(owner => owner.id);
   const [houses, rooms, applications, saved, occupants, gallery] = await Promise.all([
@@ -137,6 +138,14 @@ export async function listTenantDorms(tenantId, query = {}, { includeUnregistere
       const rating = ratingsByHouse.get(Number(house?.id)) || { ratingAverage: 0, ratingCount: 0 };
       const available = houseRooms.filter(room => room.status === 'available' && Number(room.availableSlots) > 0);
       const prices = (available.length ? available : houseRooms).map(room => price(room.rentalPrice)).filter(value => value !== null);
+      const rentFor = field => {
+        const label = house?.[field + 'Label'] || (house?.[field] == null ? owner[field + 'Label'] : null);
+        return { label: label || null, amount: label ? null : price(house?.[field] ?? owner[field]) };
+      };
+      const roomRent = rentFor('rentPerRoom');
+      const headRent = rentFor('rentPerHead');
+      const advertisedPrices = [roomRent, headRent].flatMap(rate => rate.label
+        ? listedRateBounds(rate.label) : [rate.amount]).filter(value => value > 0);
       const isForBranch = application => house && application.boardingHouseId
         ? application.boardingHouseId === house.id
         : application.boardingHouseName === name;
@@ -184,10 +193,12 @@ export async function listTenantDorms(tenantId, query = {}, { includeUnregistere
         houseRules: house?.houseRules || owner.houseRules || '',
         roomsAvailable: available.length,
         availableSlots: available.reduce((sum, room) => sum + Number(room.availableSlots), 0),
-        rentPerRoom: price(house?.rentPerRoom) ?? price(owner.rentPerRoom),
-        rentPerHead: price(house?.rentPerHead) ?? price(owner.rentPerHead),
-        rentalPriceMin: prices.length ? Math.min(...prices) : price(owner.rentalPriceMin),
-        rentalPriceMax: prices.length ? Math.max(...prices) : price(owner.rentalPriceMax),
+        rentPerRoom: roomRent.amount,
+        rentPerRoomLabel: roomRent.label,
+        rentPerHead: headRent.amount,
+        rentPerHeadLabel: headRent.label,
+        rentalPriceMin: prices.length ? Math.min(...prices) : advertisedPrices.length ? Math.min(...advertisedPrices) : price(owner.rentalPriceMin),
+        rentalPriceMax: prices.length ? Math.max(...prices) : advertisedPrices.length ? Math.max(...advertisedPrices) : price(owner.rentalPriceMax),
         availableRooms: roomInventory.filter(room => room.availableSlots > 0),
         application: app ? { id: app.id, status: app.status, requestedRoomType: app.requestedRoomType, hasReservation: Boolean(app.reservationRoomId) } : null,
         hasActiveApplicationWithOwner: activeApplications.length > 0,

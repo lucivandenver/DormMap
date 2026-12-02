@@ -1262,7 +1262,7 @@ function applyGisFilters(fitAll = false) {
         ...owner, boardingHouseName: branch.name, boardingHouseAddress: branch.address, boardingHousePicture: branch.picture,
         barangay: branch.barangay, lat: branch.latitude, lng: branch.longitude,
         branchId: branch.id, branchNumber: branch.number, branchStatus: branch.approvalStatus,
-        roomsAvailable: branch.roomsAvailable, totalRooms: branch.totalRooms
+        roomsAvailable: branch.roomsAvailable, totalRooms: branch.totalRooms, hasRecordedCoordinates: true
       }))
     ]);
     properties.forEach(o => {
@@ -1301,6 +1301,7 @@ function applyGisFilters(fitAll = false) {
             </div>
             <h4 style="margin: 0 0 3px; font-size: 14px; font-weight: 800; color: #0f172a; line-height: 1.2;">${esc(o.boardingHouseName || o.fullName)}</h4>
             <p style="margin: 0 0 8px; font-size: 11px; color: #64748b;">📍 ${esc(o.boardingHouseAddress || o.barangay || 'Bongabong')}</p>
+            <p class="mb-2 text-xs text-emerald-800">${(o.hasRecordedCoordinates && dormMapCampusDistance({ latitude: o.lat, longitude: o.lng })) || 'Distance to MinSU unavailable'}</p>
             <div style="font-size: 11px; color: #334155; margin-bottom: 10px; background: #f8fafc; padding: 8px; border-radius: 8px; border: 1px solid #f1f5f9; display: grid; grid-template-columns: 1fr 1fr; gap: 4px;">
               <div>Owner: <b class="block truncate">${esc(o.fullName)}</b></div>
               <div>Total Rooms: <b style="color: #047857;" class="block">${Number(o.totalRooms || 0)}</b></div>

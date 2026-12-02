@@ -4,7 +4,7 @@ import { administrativeProperties } from './administrativeProperties.js';
 export const ownerReviewAttributes = [
   'id', 'fullName', 'email', 'profilePicture', 'publicMapUnregistered', 'isSuspended', 'contactNumber',
   'boardingHouseName', 'boardingHouseAddress', 'boardingHousePicture', 'barangay', 'mapPin', 'galleryImages',
-  'boardingHouseLatitude', 'boardingHouseLongitude', 'rentPerRoom', 'rentPerHead',
+  'boardingHouseLatitude', 'boardingHouseLongitude', 'rentPerRoom', 'rentPerHead', 'rentPerRoomLabel', 'rentPerHeadLabel',
   'validIdPicture', 'businessPermit', 'barangayClearance', 'proofOfOwnership', 'rentalPermit',
   'supportingDocuments', 'applicationStatus', 'applicationReviewNote', 'createdAt'
 ];

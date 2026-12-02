@@ -1,3 +1,4 @@
+import { listingRentUpdates } from './listingRentRates.js';
 import { PAYMENT_QR_FIELDS, validatePaymentMethods } from './ownerPaymentConfig.js';
 import { BoardingHouse, OwnerGallery, OwnerRoom, OwnerTenant } from '../models/ownerModels.js';
 import { propertyMetadata } from './roomPlanService.js';
@@ -84,16 +85,10 @@ export function validateOwnerPaymentSetup(body, files) {
     throw invalidSetup('Enter a valid contact number.');
   }
   const methods = validatePaymentMethods(body.paymentMethods, null, { requireQr: false });
-  const rate = field => {
-    const raw = body[field];
-    if (raw === undefined || String(raw).trim() === '') return null;
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value < 0 || value > 10000000) throw invalidSetup(`Enter a valid monthly ${field === 'rentPerRoom' ? 'rent per room' : 'rent per head'}.`);
-    return value;
-  };
   const qrUploads = Object.fromEntries(Object.entries(PAYMENT_QR_FIELDS).map(([method, field]) =>
     [field, methods.includes(method) ? files?.[field]?.[0] || null : null]));
-  return { contactNumber, paymentMethods: JSON.stringify(methods), rentPerRoom: rate('rentPerRoom'), rentPerHead: rate('rentPerHead'), qrUploads };
+  const rents = listingRentUpdates({ rentPerRoom: body.rentPerRoom ?? null, rentPerHead: body.rentPerHead ?? null });
+  return { contactNumber, paymentMethods: JSON.stringify(methods), ...rents, qrUploads };
 }
 
 export async function registerPropertyInventory(user, setup, galleries, transaction) {
@@ -106,7 +101,9 @@ export async function registerPropertyInventory(user, setup, galleries, transact
     galleryImages: galleries[0],
     validIdPicture: user.validIdPicture, businessPermit: user.businessPermit, barangayClearance: user.barangayClearance
   };
-  const values = { ...setup.metadata, rentPerRoom: user.rentPerRoom, rentPerHead: user.rentPerHead, registrationSubmission, address: branches[0].address, mapPin: branches[0].mapPin, name: user.boardingHouseName, barangay: user.barangay, ownerId: user.id, latitude: user.boardingHouseLatitude, longitude: user.boardingHouseLongitude, picture: user.boardingHousePicture, isPrimary: true, approvalStatus: 'approved' };
+  const rents = { rentPerRoom: user.rentPerRoom, rentPerHead: user.rentPerHead,
+    rentPerRoomLabel: user.rentPerRoomLabel, rentPerHeadLabel: user.rentPerHeadLabel };
+  const values = { ...setup.metadata, ...rents, registrationSubmission, address: branches[0].address, mapPin: branches[0].mapPin, name: user.boardingHouseName, barangay: user.barangay, ownerId: user.id, latitude: user.boardingHouseLatitude, longitude: user.boardingHouseLongitude, picture: user.boardingHousePicture, isPrimary: true, approvalStatus: 'approved' };
   const previousPrimary = Boolean(house);
   house = house ? await house.update(values, { transaction }) : await BoardingHouse.create(values, { transaction });
 
@@ -135,8 +132,7 @@ export async function registerPropertyInventory(user, setup, galleries, transact
       approvalStatus: 'approved',
       registrationSubmission: { submittedWithOwner: true, roomsPerFloor: branch.roomsPerFloor },
       propertyType: setup.metadata.propertyType,
-      rentPerRoom: user.rentPerRoom,
-      rentPerHead: user.rentPerHead,
+      ...rents,
       floorCount: branch.floors,
       declaredRooms: branch.rooms,
       address: branch.address,

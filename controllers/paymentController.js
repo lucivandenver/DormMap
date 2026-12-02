@@ -3,7 +3,7 @@ import { expireUnpaidPaymongoCheckout, getPaymongoCheckoutStatus } from '../serv
 import { Payment, PaymentReceipt } from '../models/paymentModels.js';
 import { User } from '../models/userModel.js';
 import { BoardingHouse, OwnerPayment, OwnerRoom } from '../models/ownerModels.js';
-import { generateReceiptHtml } from '../services/receiptService.js';
+import { generateReceiptPdf } from '../services/receiptService.js';
 import { PAYMENT_STATUS } from '../utils/paymentStatus.js';
 
 export const getLandlordGcashInfo = async (req, res, next) => {
@@ -183,9 +183,9 @@ export const downloadReceipt = async (req, res, next) => {
 
     const branchId = payment.boardingHouseId || room?.boardingHouseId;
     const boardingHouse = branchId ? await BoardingHouse.findOne({ where: { id: branchId, ownerId: payment.ownerId }, attributes: ['name'] }) : null;
-    const html = generateReceiptHtml({ boardingHouse, receipt: receipt || { receiptNumber: `REC-${payment.id}`, paidAt: payment.paidAt }, payment, tenant, owner, room });
-    res.setHeader('Content-Type', 'text/html');
-    res.send(html);
+    const pdf = await generateReceiptPdf({ boardingHouse, receipt: receipt || { receiptNumber: `REC-${payment.id}`, paidAt: payment.paidAt }, payment, tenant, owner, room });
+    res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
+    res.attachment(`DormMap-Receipt-${payment.id}.pdf`).send(pdf);
   } catch (err) {
     next(err);
   }

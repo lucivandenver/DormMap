@@ -40,12 +40,11 @@
         Number.isFinite(Number(branch.latitude)) && Number.isFinite(Number(branch.longitude));
       mapTarget.hidden = !hasPin;
       element('reviewBranchLocation').textContent = [
-        ...new Set([branch.address, branch.barangay].filter(Boolean)), hasPin ? '' : 'Map pin unavailable'
+        ...new Set([branch.address, branch.barangay].filter(Boolean)), hasPin ? dormMapCampusDistance(branch) : 'Map pin unavailable'
       ].filter(Boolean).join(' · ');
       element('reviewRoomInventory').innerHTML = `
         <h4 class="font-bold">Room inventory</h4>
-        ${Number(branch.rentPerRoom) > 0 || Number(branch.rentPerHead) > 0
-          ? `<p>Listed monthly rates · ${price(branch.rentPerRoom)} per room · ${price(branch.rentPerHead)} per person</p>` : ''}
+        ${dormMapListedRates(branch) ? `<p>Listed monthly rates · ${escape(dormMapListedRates(branch))}</p>` : ''}
         ${branch.rooms.length ? `<div class="overflow-x-auto rounded-xl border border-slate-200" tabindex="0">
           <table class="w-full text-left" aria-label="Rooms in selected branch">
             <thead class="bg-slate-50"><tr>${['Room', 'Floor', 'Type', 'Capacity', 'Availability', 'Monthly rent'].map(label => `<th scope="col" class="whitespace-nowrap p-2">${label}</th>`).join('')}</tr></thead>

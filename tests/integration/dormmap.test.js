@@ -731,11 +731,14 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const receiptPath = `/tenant-dashboard/api/payments/${bill.id}/receipt`;
       const receipt = await request(receiptPath, tenantCookie);
       assert.equal(receipt.status, 200);
-      assert.match(receipt.headers.get('content-disposition'), /attachment;.*DormMap-Receipt-/);
-      const receiptHtml = await receipt.text();
-      assert.ok(receiptHtml.includes(owner.fullName));
-      assert.ok(receiptHtml.includes((await BoardingHouse.findByPk(confirmed.boardingHouseId)).name));
-      assert.ok(receiptHtml.includes(shortReference));
+      assert.match(receipt.headers.get('content-disposition'), /attachment;.*DormMap-Receipt-\d+\.pdf/);
+      assert.match(receipt.headers.get('content-type'), /application\/pdf/);
+      assert.equal(Buffer.from(await receipt.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
+      const receiptRecord = (await (await request('/tenant-dashboard/api/payments', tenantCookie)).json()).payments
+        .find(payment => payment.id === bill.id);
+      assert.equal(receiptRecord.ownerName, owner.fullName);
+      assert.equal(receiptRecord.boardingHouseName, (await BoardingHouse.findByPk(confirmed.boardingHouseId)).name);
+      assert.equal(receiptRecord.installments[0].reference, shortReference);
       assert.equal((await request(receiptPath, unrelatedCookie)).status, 404);
       assert.equal(await BarangayNotification.count({ where: { userId: second.id, type: 'payment_confirmed' } }), 1);
       const cashInvoice = await request('/owner-dashboard/api/payments', ownerCookie, json('POST', {
@@ -978,11 +981,15 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal((await request(`/api/payments/${checkout.payment.id}/status`, secondCookie)).status, 200);
       assert.equal((await request(`/api/payments/${checkout.payment.id}/status`, cookie)).status, 403);
       assert.equal((await request(`/api/payments/status/by-ref?ref=${checkout.payment.internalReference}`, cookie)).status, 403);
-      assert.equal((await request(`/api/payments/${checkout.payment.id}/receipt/download`, secondCookie)).status, 200);
+      const providerReceipt = await request(`/api/payments/${checkout.payment.id}/receipt/download`, secondCookie);
+      assert.equal(providerReceipt.status, 200);
+      assert.match(providerReceipt.headers.get('content-type'), /application\/pdf/);
     });
     await t.test('staged owner signup for 12 branches and gallery replacements survive a clean upload directory', async () => {
       const form = new FormData();
       const data = { accountType:'boarding_house_owner', fullName:'Registered Room Owner', email:`layout-${suffix}@example.test`, password:fixturePassword,confirmPassword:fixturePassword,acceptTerms:'on',boardingHouseName:'Layout Main',boardingHouseAddress:'Orconuma',streetAddress:'Purok 2, Main Street',declaredBranches:'12',contactNumber:'09171234567',paymentMethods:'Cash',mapPin:'Lat 12.668945, Lon 121.491777',boardingHouseLatitude:'12.668945',boardingHouseLongitude:'121.491777',propertyType:'Mixed',floorCount:'2',roomsPerFloor:'[1,1]' };
+      data.rentPerRoom = '2500-4800';
+      data.rentPerHead = '600-1250 (depends on room)';
       Object.assign(data, {
         branchFloors2: '3', branchRooms2: '6', branch2_boardingHouseAddress: 'Labasan',
         branch2_streetAddress: 'Centro', branch2_boardingHouseLatitude: '12.774815',
@@ -1053,6 +1060,9 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.deepEqual(JSON.parse(created.paymentMethods), ['Cash', 'GCash']);
       assert.equal(created.gcashQrCode, null);
       assert.equal(created.contactNumber, data.contactNumber);
+      assert.equal(created.rentPerRoom, null);
+      assert.equal(created.rentPerRoomLabel, '2500-4800');
+      assert.equal(created.rentPerHeadLabel, '600-1250 (depends on room)');
       for(const value of [created.profilePicture,created.boardingHousePicture,created.validIdPicture,created.businessPermit,created.barangayClearance,created.rentalPermit,...JSON.parse(created.galleryImages || '[]'),...Object.values(JSON.parse(created.supportingDocuments || '{}'))]) if(typeof value==='string'&&value.startsWith('/uploads/'))uploadedFiles.push(new URL('../../public'+value,import.meta.url));
       const primary=await BoardingHouse.findOne({where:{ownerId:created.id,isPrimary:true}});assert.equal(primary.floorCount,2);assert.equal(primary.address,'Purok 2, Main Street');assert.deepEqual(primary.registrationSubmission.branches[0].roomsPerFloor,[1,1]);
       const rooms=await OwnerRoom.findAll({where:{ownerId:created.id},order:[['roomNumber','ASC']]});assert.equal(rooms.length,0);assert.equal(primary.declaredRooms,2);assert.equal(primary.declaredBranches,12);assert.equal(created.roomsAvailable,0);assert.equal(created.applicationStatus,'pending');
@@ -1103,6 +1113,10 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const approval = await request(applicationPath, mainOfficialCookie, approve);
       assert.equal(approval.status, 200, await approval.clone().text());
       assert.match((await approval.json()).message, /submitted to BPLO/);
+      const advertised = (await (await request('/api/boarding-houses')).json()).find(item => item.id === `bh-${primary.id}`);
+      assert.equal(advertised.rentPerRoomLabel, '2500-4800');
+      assert.equal(advertised.rentPerHeadLabel, '600-1250 (depends on room)');
+      assert.deepEqual([advertised.rentalPriceMin, advertised.rentalPriceMax], [2500, 4800]);
       assert.equal((await request(applicationPath, mainOfficialCookie, approve)).status, 200);
       const reviewer = await login(admin.email);
       const queue = await (await request('/admin/api/owners?status=awaiting_bplo&search=Layout', reviewer)).json();

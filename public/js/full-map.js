@@ -187,7 +187,6 @@
           card.append(focus);
           listingCards.set(String(house.id), card);
           list.append(card);
-          window.dormMapRefreshListingDistance(leaflet, card, house);
         }
         if (!houses.length) list.textContent = 'No boarding houses match the current map filters.';
       }

@@ -1110,7 +1110,7 @@ export const adminMapData = async (req, res, next) => {
       const coords = primary.latitude === null ? resolveCoordinates({ ...plain, barangay: primary.barangay }, 1)
         : { lat: primary.latitude, lng: primary.longitude };
       return [{
-        ...plain, ...coords,
+        ...plain, ...coords, hasRecordedCoordinates: primary.latitude !== null,
         branchId: primary.id, branchNumber: primary.number, branchStatus: primary.approvalStatus,
         boardingHouseName: primary.name, boardingHouseAddress: primary.address, boardingHousePicture: primary.picture,
         barangay: primary.barangay, branches, totalRooms: primary.totalRooms, roomsAvailable: primary.roomsAvailable,

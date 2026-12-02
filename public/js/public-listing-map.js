@@ -144,7 +144,6 @@
       const marker = L.marker([Number(house.latitude), Number(house.longitude)], {
         icon: dormMapPropertyPin(L, false, house), title: title(house)
       }).addTo(pins).bindPopup(popup);
-      marker.on('popupopen', () => dormMapRefreshListingDistance(L, popup, house));
       if (house.id === focusId) focusedPin = marker;
     }
     if (place) {
@@ -175,6 +174,8 @@
       <div class="relative">${image}<span class="absolute left-3 top-3 rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-900 shadow-sm">✓ Verified</span></div>
       <div class="space-y-3 p-4">
         <div><h2 class="text-lg font-bold text-slate-950">${escape(title(house))}</h2><p class="mt-1 text-sm text-slate-600">${escape(house.barangay || house.boardingHouseAddress || 'Bongabong')}</p></div>
+        <p class="text-xs font-medium text-emerald-800">${dormMapCampusDistance(house) || 'Distance to MinSU unavailable'}</p>
+        ${house.rentPerRoomLabel || house.rentPerHeadLabel ? `<p class="text-sm text-slate-700">${escape(dormMapListedRates(house))} / month</p>` : ''}
         <div class="flex flex-wrap gap-2 text-xs"><span class="rounded-full bg-slate-100 px-3 py-1.5 font-semibold text-slate-700">${Number(house.roomsAvailable || 0)} available rooms</span>${types.map(type => `<span class="rounded-full bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800">${escape(type)}</span>`).join('')}</div>
         <div class="flex items-center justify-between gap-3 border-t border-slate-100 pt-3"><span class="font-bold text-emerald-950">${rate}</span><a class="shrink-0 rounded-full bg-emerald-950 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800" href="${detailUrl(house)}">View details</a></div>
       </div>

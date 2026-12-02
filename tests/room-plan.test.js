@@ -52,13 +52,20 @@ test('a reported unavailable whole-room lease is not advertised as partial bedsp
 test('registration accepts selected payment methods before the owner uploads QR codes', () => {
  const contactNumber = '09171234567';
  assert.deepEqual(validateOwnerPaymentSetup({ contactNumber, paymentMethods: 'Cash' }, {}), {
-   contactNumber, paymentMethods: '["Cash"]', rentPerRoom: null, rentPerHead: null, qrUploads: { gcashQrCode: null, qrPhCode: null }
+   contactNumber, paymentMethods: '["Cash"]', rentPerRoom: null, rentPerHead: null,
+   rentPerRoomLabel: null, rentPerHeadLabel: null, qrUploads: { gcashQrCode: null, qrPhCode: null }
  });
  assert.deepEqual(validateOwnerPaymentSetup({ contactNumber, paymentMethods: ['Cash', 'GCash', 'QR Ph'] }, {}), {
-   contactNumber, paymentMethods: '["Cash","GCash","QR Ph"]', rentPerRoom: null, rentPerHead: null, qrUploads: { gcashQrCode: null, qrPhCode: null }
+   contactNumber, paymentMethods: '["Cash","GCash","QR Ph"]', rentPerRoom: null, rentPerHead: null,
+   rentPerRoomLabel: null, rentPerHeadLabel: null, qrUploads: { gcashQrCode: null, qrPhCode: null }
  });
  const rates = validateOwnerPaymentSetup({ contactNumber, paymentMethods: 'Cash', rentPerRoom: '3200', rentPerHead: '1000' }, {});
  assert.equal(rates.rentPerRoom, 3200);
+ const declared = validateOwnerPaymentSetup({ contactNumber, paymentMethods: 'Cash',
+   rentPerRoom: '₱2,500–₱4,800', rentPerHead: '600-1250 (depends on room)' }, {});
+ assert.equal(declared.rentPerRoom, null);
+ assert.equal(declared.rentPerRoomLabel, '₱2,500–₱4,800');
+ assert.equal(declared.rentPerHeadLabel, '600-1250 (depends on room)');
  assert.equal(rates.rentPerHead, 1000);
  assert.throws(() => validateOwnerPaymentSetup({ contactNumber, paymentMethods: 'Cash', rentPerRoom: '-1' }, {}), /valid monthly rent per room/);
  assert.throws(() => validateOwnerPaymentSetup({ contactNumber }, {}), /Select at least one/);

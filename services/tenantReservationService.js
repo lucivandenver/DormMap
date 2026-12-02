@@ -40,7 +40,8 @@ export async function getReservationQuote(houseKey, roomId, { transaction, owner
   const room = await OwnerRoom.findOne({ where: { id: roomId, ownerId: owner.id,
     boardingHouseId: house.id }, transaction, ...lock });
   if (!room || room.status !== 'available' || !room.availableSlots) reject('This room or slot is no longer available.', 409);
-  const fallback = room.rentalBasis === 'room' ? house.rentPerRoom ?? owner.rentPerRoom : house.rentPerHead ?? owner.rentPerHead;
+  const rateField = room.rentalBasis === 'room' ? 'rentPerRoom' : 'rentPerHead';
+  const fallback = house[rateField + 'Label'] ? null : house[rateField] ?? owner[rateField];
   const monthlyRent = Number(room.rentalPrice) || Number(fallback);
   const fee = Math.round(Math.round(monthlyRent * 100) / 10) / 100;
   if (!Number.isFinite(fee) || fee <= 0) reject('Ask the owner to set a monthly rate before reserving this room.');

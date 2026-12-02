@@ -413,7 +413,8 @@ export const downloadTenantReceipt = async (req, res, next) => {
     if (!bill || rentBillPaid(bill) <= 0) return res.status(404).json({ error: 'No confirmed receipt is available.' });
     const property = (await receiptPropertyNames([bill])).get(bill.id);
     res.set({ 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' });
-    res.attachment(`DormMap-Receipt-${bill.id}.html`).send(renderTenantReceipt(bill, req.currentUser, property));
+    const pdf = await renderTenantReceipt(bill, req.currentUser, property);
+    res.attachment(`DormMap-Receipt-${bill.id}.pdf`).send(pdf);
   } catch (error) { next(error); }
 };
 

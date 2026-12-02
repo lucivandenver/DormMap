@@ -15,6 +15,8 @@ export const BoardingHouse = sequelize.define('BoardingHouse', {
   houseRules:   { type: DataTypes.TEXT,    allowNull: true },
   rentPerRoom:  { type: DataTypes.DECIMAL(10,2), allowNull: true },
   rentPerHead:  { type: DataTypes.DECIMAL(10,2), allowNull: true },
+  rentPerRoomLabel: { type: DataTypes.STRING(120), allowNull: true },
+  rentPerHeadLabel: { type: DataTypes.STRING(120), allowNull: true },
   propertyType: { type: DataTypes.STRING, allowNull: false, defaultValue: 'Boarding House' },
   declaredBranches: { type: DataTypes.INTEGER, allowNull: true },
   registrationSubmission: { type: DataTypes.JSON, allowNull: true },
