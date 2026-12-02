@@ -107,18 +107,19 @@
         return photo;
       }));
       details.querySelector('[data-details-summary]').textContent = [
-        house.propertyType, `${house.roomsAvailable ?? 0} available rooms`
+        house.propertyType, `${house.roomsAvailable ?? 0} available rooms`, window.dormMapCampusDistance(house)
       ].filter(Boolean).join(' · ');
       const description = details.querySelector('[data-details-description]');
       description.textContent = house.description || '';
       description.hidden = !house.description;
       const prices = details.querySelector('[data-details-prices]');
-      prices.replaceChildren(...[['Per room', house.rentPerRoom], ['Per head', house.rentPerHead]].map(([label, amount]) => {
+      prices.replaceChildren(...[['Per room', 'room'], ['Per head', 'head']].map(([label, basis]) => {
         const block = document.createElement('div');
         const term = document.createElement('dt');
         const value = document.createElement('dd');
         term.textContent = label;
-        value.textContent = Number(amount) > 0 ? `₱${Number(amount).toLocaleString('en-PH')} / month` : 'Ask the owner';
+        const rent = window.dormMapListedRent(house, basis);
+        value.textContent = rent ? rent + ' / month' : 'Ask the owner';
         block.append(term, value);
         return block;
       }));

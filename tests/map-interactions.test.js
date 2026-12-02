@@ -226,12 +226,12 @@ test('configured Voyager preserves pins, switches layers and falls back to Stree
   assert.ok(!layers.has(voyager));
 });
 
-test('listing pins use owner photos and popups show branch, barangay, town and current distance', async () => {
+test('listing pins use owner photos and popups show campus distance and declared rents without GPS', () => {
   const { context, leaflet } = fixture();
   const house = {
     ownerId: 15, propertyName: 'Sample House', branchNumber: 2, fullName: 'Sample Owner',
     ownerProfilePicture: 'https://lh3.googleusercontent.com/owner',
-    barangay: 'Labasan', town: 'Bongabong', latitude: 12.774, longitude: 121.47
+    barangay: 'Labasan', town: 'Bongabong', latitude: 12.774, longitude: 121.47, rentPerRoomLabel: '2500-4800'
   };
   const pin = context.window.dormMapPropertyPin(leaflet, false, house);
   const avatar = pin.html.children[0];
@@ -258,8 +258,9 @@ test('listing pins use owner photos and popups show branch, barangay, town and c
   assert.equal(directions.target, '_blank');
   assert.equal(details.textContent, 'View Details');
   assert.equal(context.window.dormMapGoogleDirectionsUrl({ latitude: '', longitude: 121.47 }), null);
-  await context.window.dormMapRefreshListingDistance(leaflet, popup, house);
-  assert.match(popup.querySelector('[data-map-listing-distance]').textContent, /2.75 km from your location/);
+  assert.equal(popup.children.find(node => 'mapListingDistance' in node.dataset).textContent, '0.63 km from MinSU Bongabong');
+  assert.equal(context.window.dormMapCampusDistance({ latitude: null, longitude: 121.47 }), '');
+  assert.equal(context.window.dormMapListedRates(house), '₱2500-4800 / room');
 });
 
 test('public photo captions show the branch while stored category labels stay available', () => {

@@ -367,6 +367,8 @@ router.post("/complete-owner-profile", cleanRegistration, registerUpload, lockRe
       user.paymentMethods = setup.payment.paymentMethods;
       user.rentPerRoom = setup.payment.rentPerRoom;
       user.rentPerHead = setup.payment.rentPerHead;
+      user.rentPerRoomLabel = setup.payment.rentPerRoomLabel;
+      user.rentPerHeadLabel = setup.payment.rentPerHeadLabel;
       user.contactNumber = setup.payment.contactNumber;
       for (const [field, file] of Object.entries(setup.payment.qrUploads)) {
         user[field] = await storeReviewFile(file, user.id, 'payment-qr', transaction);

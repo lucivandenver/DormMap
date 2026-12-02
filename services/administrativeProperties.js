@@ -8,7 +8,7 @@ export async function administrativeProperties(owners, includeRooms = false) {
   const where = { ownerId: { [Op.in]: owners.map(owner => owner.id) } };
   const [houses, rooms] = await Promise.all([
     BoardingHouse.findAll({ where, attributes: ['id', 'ownerId', 'name', 'address', 'barangay', 'isPrimary', 'approvalStatus',
-      'picture', 'latitude', 'longitude', 'mapPin', 'rentPerRoom', 'rentPerHead', 'floorCount', 'declaredRooms'], raw: true }),
+      'picture', 'latitude', 'longitude', 'mapPin', 'rentPerRoom', 'rentPerHead', 'rentPerRoomLabel', 'rentPerHeadLabel', 'floorCount', 'declaredRooms'], raw: true }),
     OwnerRoom.findAll({ where, attributes: ['id', 'ownerId', 'boardingHouseId', 'status', 'availableSlots',
       ...(includeRooms ? ['roomNumber', 'floor', 'roomType', 'rentalBasis', 'rentalPrice', 'capacity', 'bedCount', 'genderPref'] : [])],
       order: [['id', 'ASC']], raw: true })
@@ -34,7 +34,9 @@ export async function administrativeProperties(owners, includeRooms = false) {
         floorCount: house?.floorCount ?? null, declaredRooms: house?.declaredRooms ?? null,
         totalRooms: counts.totalRooms || house?.declaredRooms || 0, roomsAvailable: counts.availableRooms,
         ...(includeRooms && { rooms: propertyRooms, rentPerRoom: house?.rentPerRoom ?? (main ? owner.rentPerRoom : null),
-          rentPerHead: house?.rentPerHead ?? (main ? owner.rentPerHead : null) })
+          rentPerHead: house?.rentPerHead ?? (main ? owner.rentPerHead : null),
+          rentPerRoomLabel: house?.rentPerRoomLabel ?? (main ? owner.rentPerRoomLabel : null),
+          rentPerHeadLabel: house?.rentPerHeadLabel ?? (main ? owner.rentPerHeadLabel : null) })
       };
     })];
   }));

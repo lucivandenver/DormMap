@@ -156,6 +156,8 @@
         <div class="p-4 space-y-3">
           <div><h4 class="font-bold text-slate-900">${escapeHtml(title(item))}</h4><p class="text-xs text-slate-500">${escapeHtml(item.address || item.barangay || 'Address not provided')}</p></div>
           <p class="text-emerald-800 font-bold text-xs">${escapeHtml(rate(item))}<br><span class="font-normal">${escapeHtml(item.pricingLabel || 'Confirm price basis')}</span></p>
+          <p class="text-xs text-emerald-800">${window.dormMapCampusDistance(item) || 'Distance to MinSU unavailable'}</p>
+          ${item.rentPerRoomLabel || item.rentPerHeadLabel ? `<p class="text-xs text-slate-700">${escapeHtml(window.dormMapListedRates(item))} / month</p>` : ''}
           <p class="text-xs text-slate-500">${escapeHtml(item.ownerName)} · ${escapeHtml(item.barangay)}</p>
           <p class="text-xs text-slate-600">${escapeHtml(item.propertyType)} · ${item.floorCount || 'Unspecified'} floors · ${Number(item.availableBeds || 0)} bedspaces available</p>
           ${window.DormRoomDetails?.render(item.roomInventory) || ''}
@@ -194,7 +196,8 @@
     }
     photo.onerror = () => { photo.hidden = true; unavailable.hidden = false; };
     el('tenantBranchGalleryTitle').textContent = title(item);
-    el('tenantBranchGalleryAddress').textContent = window.dormMapListingLocation(item);
+    el('tenantBranchGalleryAddress').textContent = [window.dormMapListingLocation(item), window.dormMapCampusDistance(item)].filter(Boolean).join(' · ');
+    el('tenantBranchRates').textContent = window.dormMapListedRates(item) || rate(item);
     window.DormPropertyReviews.mount(el('tenantBranchGalleryRating'), item);
     el('tenantBranchRooms').innerHTML = window.DormRoomDetails.render(item.roomInventory);
     const preference = el('tenantBranchRoomPreference');
@@ -262,7 +265,6 @@
         title: title(item)
       }).addTo(markerLayer).bindPopup(popup, { className: 'dormmap-listing-pin-popup' });
       marker.on('popupopen', () => {
-        window.dormMapRefreshListingDistance(window.L, popup, item);
         map.fire('dormmap:listing-selected', { id: item.id });
       });
       markers.set(item.id, marker);

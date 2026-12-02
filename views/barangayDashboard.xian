@@ -1401,6 +1401,7 @@ function filterBarangayMap() {
         <b class="text-emerald-800 text-sm">${esc(property.boardingHouseName)}</b><br>
         <span class="text-xs text-slate-600">${esc(property.boardingHouseAddress || property.barangay)}</span><br>
         <span class="text-xs text-slate-600">Owner: ${esc(property.fullName)}</span><br>
+        <span class="text-xs text-emerald-800">${dormMapCampusDistance({ latitude: property.boardingHouseLatitude, longitude: property.boardingHouseLongitude })}</span><br>
         <span class="text-xs text-slate-600">Total rooms: <b>${Number(property.totalRooms)}</b></span><br>
         <span class="text-xs text-slate-600">Contact: ${esc(property.contactNumber || '—')}</span>
       </div>`);

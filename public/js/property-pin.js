@@ -69,40 +69,31 @@
     return [...new Set([street, barangay, town].filter(Boolean))].join(', ');
   };
 
-  let position;
-  let requestedAt = 0;
-  let pendingPosition;
-  function currentPosition() {
-    if (position && Date.now() - requestedAt < 60000) return Promise.resolve(position);
-    if (!navigator.geolocation) return Promise.reject(new Error('Location unavailable'));
-    if (!pendingPosition) {
-      pendingPosition = new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
-          enableHighAccuracy: true, timeout: 10000, maximumAge: 30000
-        });
-      }).then(value => {
-        position = value;
-        requestedAt = Date.now();
-        return value;
-      }).finally(() => { pendingPosition = null; });
-    }
-    return pendingPosition;
-  }
-
-  window.dormMapRefreshListingDistance = async (leaflet, container, house) => {
-    const distance = container.querySelector('[data-map-listing-distance]');
-    if (!distance) return;
-    distance.textContent = 'Getting distance from your location…';
-    try {
-      const location = await currentPosition();
-      const km = leaflet.latLng(location.coords.latitude, location.coords.longitude)
-        .distanceTo(leaflet.latLng(Number(house.latitude), Number(house.longitude))) / 1000;
-      distance.textContent = `${km.toFixed(2)} km from your location`;
-      distance.title = 'Straight-line distance from your current location';
-    } catch {
-      distance.textContent = 'Allow location access to see your distance';
-    }
+  // EDCOM II satellite campuses dataset, MinSU Bongabong in Labasan.
+  const campus = [12.77191937, 121.4754119];
+  window.dormMapCampusDistance = ({ latitude, longitude }) => {
+    const coordinates = [latitude, longitude];
+    if (!coordinates.every((value, index) => value != null && String(value).trim() &&
+      Number.isFinite(Number(value)) && Math.abs(Number(value)) <= (index === 0 ? 90 : 180))) return '';
+    const rad = value => Number(value) * Math.PI / 180;
+    const [startLat, startLng] = campus.map(rad);
+    const [lat, lng] = coordinates.map(rad);
+    const a = Math.sin((lat - startLat) / 2) ** 2 +
+      Math.cos(startLat) * Math.cos(lat) * Math.sin((lng - startLng) / 2) ** 2;
+    return `${(12742 * Math.asin(Math.min(1, Math.sqrt(a)))).toFixed(2)} km from MinSU Bongabong`;
   };
+
+  window.dormMapListedRent = (house, basis) => {
+    const field = basis === 'room' ? 'rentPerRoom' : 'rentPerHead';
+    const label = house[field + 'Label'];
+    if (label) return /^\d/.test(label) ? '₱' + label : label;
+    return Number(house[field]) > 0 ? '₱' + Number(house[field]).toLocaleString('en-PH') : '';
+  };
+
+  window.dormMapListedRates = house => ['room', 'head'].flatMap(basis => {
+    const rate = window.dormMapListedRent(house, basis);
+    return rate ? [`${rate} / ${basis}`] : [];
+  }).join(' · ');
 
   window.dormMapGoogleDirectionsUrl = house => {
     const coordinates = [house.latitude, house.longitude];
@@ -141,11 +132,19 @@
     const distance = document.createElement('p');
     distance.dataset.mapListingDistance = '';
     distance.className = 'dormmap-listing-distance';
-    distance.textContent = 'Tap the pin to see your distance';
+    distance.textContent = window.dormMapCampusDistance(house) || 'Distance to MinSU Bongabong unavailable';
+    distance.title = 'Straight-line distance from MinSU Bongabong';
     const rooms = document.createElement('p');
     rooms.className = 'dormmap-listing-rooms';
     rooms.textContent = `${house.roomsAvailable ?? 0} available rooms`;
     popup.append(heading, location, distance, rooms);
+    const rates = window.dormMapListedRates(house);
+    if (rates) {
+      const rent = document.createElement('p');
+      rent.className = 'dormmap-listing-distance';
+      rent.textContent = rates + ' / month';
+      popup.append(rent);
+    }
     const actions = document.createElement('div');
     actions.className = 'dormmap-listing-actions';
     const googleDirections = window.dormMapGoogleDirectionsLink(house);

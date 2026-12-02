@@ -42,6 +42,7 @@
     "nodemailer": "^10.2.1",
     "passport": "^0.6.0",
     "passport-google-oauth20": "^2.0.0",
+    "pdfkit": "^0.21.0",
     "sequelize": "^6.37.3",
     "socket.io": "^4.8.3"
   },

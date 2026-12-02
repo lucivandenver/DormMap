@@ -54,5 +54,5 @@
     <section id="allBoardingHouseListings" data-paginate data-page-size="6" class="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite"></section>
   </main>
 
-  <script src="/js/public-listing-map.js?v=2"></script>
+  <script src="/js/public-listing-map.js?v=3"></script>
 </body>

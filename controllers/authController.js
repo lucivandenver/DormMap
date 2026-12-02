@@ -686,6 +686,8 @@ export const registerUser = async (req, res) => {
         paymentMethods: setup?.payment.paymentMethods ?? null,
         rentPerRoom: setup?.payment.rentPerRoom ?? null,
         rentPerHead: setup?.payment.rentPerHead ?? null,
+        rentPerRoomLabel: setup?.payment.rentPerRoomLabel ?? null,
+        rentPerHeadLabel: setup?.payment.rentPerHeadLabel ?? null,
         selectedBoardingHouse: details?.boardingHouseName || null,
         gender: isTenant ? gender || null : null,
         contactNumber: setup?.payment.contactNumber || contactNumber || null,
