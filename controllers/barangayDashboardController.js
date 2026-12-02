@@ -1,3 +1,4 @@
+import { applicationPreviewRecords, ownerReviewDetails, ownerReviewAttributes } from '../services/ownerApplicationDetails.js';
 import { administrativeProperties } from '../services/administrativeProperties.js';
 import { deleteSuspendedOwner, mayDeleteSuspendedOwner, suspendedOwnerConfirmation } from '../services/suspendedOwnerCleanup.js';
 import { isRequestTargeted } from '../services/dataRequestTargets.js';
@@ -6,7 +7,7 @@ import { storeReviewFile } from '../services/reviewFileService.js';
 import { tenantBranchAssignments } from '../services/propertyBranchesService.js';
 import { namedMessages } from '../services/messageIdentityService.js';
 import { listBarangayBranches, reviewBranch } from '../services/branchReviewService.js';
-import { OwnerTenant, OwnerRoom, BoardingHouse, OwnerGallery } from '../models/ownerModels.js';
+import { OwnerTenant, OwnerRoom, BoardingHouse } from '../models/ownerModels.js';
 import { reportDay, shiftReportDay } from '../services/reportCalendar.js';
 import { barangayInventoryOwners, inventorySummary } from '../services/inventorySummaryService.js';
 import { setPublicMapStatus } from '../services/publicMapStatusService.js';
@@ -607,56 +608,22 @@ export const applications = async (req, res, next) => {
     }
     const owners = await User.findAll({
       where, order: [['createdAt', 'DESC']],
-      attributes: ['id', 'fullName', 'email', 'profilePicture', 'publicMapUnregistered', 'isSuspended', 'contactNumber', 'boardingHouseName', 'boardingHouseAddress', 'barangay', 'mapPin', 'galleryImages', 'boardingHouseLatitude', 'boardingHouseLongitude',
-        'validIdPicture', 'businessPermit', 'barangayClearance', 'proofOfOwnership', 'rentalPermit', 'supportingDocuments', 'applicationStatus', 'applicationReviewNote', 'createdAt']
+      attributes: ownerReviewAttributes
     });
-    const houses = await BoardingHouse.findAll({
-      where: { ownerId: owners.map(owner => owner.id) },
-      attributes: ['id', 'ownerId', 'name', 'isPrimary', 'address', 'barangay', 'registrationSubmission', 'declaredRooms', 'floorCount'],
-      order: [['id', 'ASC']]
-    });
-    const photos = await OwnerGallery.findAll({
-      where: { boardingHouseId: houses.map(house => house.id) },
-      attributes: ['boardingHouseId', 'sortOrder', 'imageUrl']
-    });
-    const galleryByHouse = new Map();
-    for (const photo of photos) {
-      if (photo.sortOrder < 1 || photo.sortOrder > 10) continue;
-      if (!galleryByHouse.has(photo.boardingHouseId)) galleryByHouse.set(photo.boardingHouseId, Array(10).fill(null));
-      galleryByHouse.get(photo.boardingHouseId)[photo.sortOrder - 1] = photo.imageUrl;
-    }
-    const data = owners.map(owner => {
-      const { id, applicationStatus, applicationReviewNote, createdAt, ...legacy } = owner.get({ plain: true });
-      const ownerHouses = houses.filter(property => property.ownerId === id);
-      const house = ownerHouses.find(property => property.isPrimary);
-      const submission = house?.registrationSubmission || {
-        ...legacy,
-        branches: house?.declaredRooms ? [{ floors: house.floorCount, rooms: house.declaredRooms }] : []
-      };
-      const mainLocation = {
-        barangay: submission.barangay, address: house?.address || legacy.boardingHouseAddress, latitude: legacy.boardingHouseLatitude, longitude: legacy.boardingHouseLongitude,
-        galleryImages: galleryByHouse.get(house?.id) || legacy.galleryImages || submission.galleryImages
-      };
-      const branches = (submission.branches || []).map((branch, index) => {
-        if (!index) return { ...branch, ...mainLocation };
-        const property = ownerHouses.find(item => item.id === branch.boardingHouseId) ||
-          ownerHouses.find(item => item.registrationSubmission?.submittedWithOwner &&
-            item.name.endsWith(` — Branch ${index + 1}`) && item.barangay === branch.barangay);
-        return { ...branch, address: property?.address || branch.address, galleryImages: galleryByHouse.get(property?.id) || branch.galleryImages };
-      }).filter((branch, index) => index === 0 || branch.barangay);
-      if (!branches.length) branches.push(mainLocation);
-      return { ...submission, branches, id, applicationStatus, applicationReviewNote, createdAt,
-        profilePicture: legacy.profilePicture, publicMapUnregistered: legacy.publicMapUnregistered,
-        contactNumber: legacy.contactNumber || submission.contactNumber, isSuspended: legacy.isSuspended,
-        validIdPicture: legacy.validIdPicture || submission.validIdPicture,
-        businessPermit: legacy.businessPermit || submission.businessPermit,
-        barangayClearance: legacy.barangayClearance || submission.barangayClearance,
-        proofOfOwnership: legacy.proofOfOwnership,
-        rentalPermit: legacy.rentalPermit,
-        supportingDocuments: legacy.supportingDocuments };
-    });
-
+    const data = await applicationPreviewRecords(owners);
     res.json({ data });
+  } catch (error) { next(error); }
+};
+
+export const applicationDetails = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid owner.' });
+    const owner = await User.findOne({
+      where: { ...ownersWhere(await barangayOf(req)), id }, attributes: ownerReviewAttributes
+    });
+    if (!owner) return res.status(404).json({ error: 'Application not found in your barangay.' });
+    res.json({ data: await ownerReviewDetails(owner) });
   } catch (error) { next(error); }
 };
 

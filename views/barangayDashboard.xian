@@ -668,50 +668,7 @@
   </div>
 </div>
 
-<!-- Application Review & Document Details Modal -->
-<div id="reviewModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-3 sm:p-5 backdrop-blur-xs">
-  <div id="reviewPanel" role="dialog" aria-modal="true" aria-labelledby="reviewTitle" class="w-full max-w-3xl max-h-[calc(100dvh-2.5rem)] overflow-y-auto overscroll-contain rounded-2xl bg-white px-4 pb-5 sm:px-6 shadow-2xl">
-    <div class="sticky top-0 z-[500] flex items-center justify-between gap-4 border-b bg-white py-4">
-      <div>
-        <h3 id="reviewTitle" class="font-bold text-slate-900 text-lg">Review Owner Application & Verification Documents</h3>
-        <p class="text-xs text-slate-500">Review the details and documents submitted during registration.</p>
-      </div>
-      <button onclick="closeReviewModal()" type="button" aria-label="Close application review" class="text-slate-400 hover:text-slate-600 text-xl font-bold">✕</button>
-    </div>
-    <div class="mt-4">
-      <p class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Uploaded Verification Documents</p>
-      <div id="registrationSummary" class="mb-4 space-y-1 text-sm"></div>
-      <div id="modalDocGrid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
-      <div class="mt-4 space-y-3">
-        <label class="block text-sm font-bold">Property photos and location
-          <select id="reviewBranchSelect" class="field mt-1"></select>
-        </label>
-        <p id="reviewBranchLocation" class="text-sm text-slate-600"></p>
-        <div id="reviewBranchMap" class="relative isolate z-0 h-44 rounded-xl border border-slate-200" hidden></div>
-        <div id="reviewBranchPhotos" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
-      </div>
-    </div>
-    <div class="mt-6 border-t pt-4 space-y-4">
-      <input type="hidden" id="reviewAppId">
-      <div id="reviewDecisionControls">
-        <label for="reviewActionSelect" class="block text-xs font-bold text-slate-700">Official Decision Action</label>
-        <select id="reviewActionSelect" class="field mt-1 font-bold">
-          <option value="approve">Approve and submit to BPLO</option>
-          <option value="revision">Request Revision from Owner</option>
-          <option value="reject">Reject Application</option>
-        </select>
-      </div>
-      <div>
-        <label class="block text-xs font-bold text-slate-700">Official Review Note / Remarks</label>
-        <textarea id="reviewNoteInput" class="field mt-1 min-h-24" placeholder="Add official inspection notes, required document revisions, or feedback for the owner..."></textarea>
-      </div>
-      <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeReviewModal()" class="button secondary">Cancel</button>
-        <button id="submitOwnerDecision" onclick="submitAppReview()" class="button !bg-emerald-700 !text-white">Submit Decision</button>
-      </div>
-    </div>
-  </div>
-</div>
+{{> ownerApplicationReview}}
 
 <!-- Edit Business Permit Expiration Modal -->
 <div id="permitEditModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
@@ -804,7 +761,6 @@ const labels = {
 };
 
 let map;
-let allAppsData = [];
 
 const toast = (msg, bad = false) => DormMapFeedback.show(msg, bad ? 'error' : 'success');
 
@@ -1201,7 +1157,6 @@ async function loadApplications() {
   try {
     const q = new URLSearchParams({ search: document.getElementById('search').value, status: document.getElementById('appStatus').value });
     let d = await req(api + '/applications?' + q);
-    allAppsData = d.data || [];
     document.getElementById('apps').innerHTML = d.data.length ? d.data.map(x => `
       <tr>
         <td>
@@ -1223,101 +1178,20 @@ async function loadApplications() {
   } catch (e) { toast(e.message, true); }
 }
 
-let reviewMap, reviewPin;
-
-function openReviewModal(id) {
-  const app = allAppsData.find(x => x.id === id);
-  document.getElementById('reviewAppId').value = id;
-  document.getElementById('reviewNoteInput').value = app?.applicationReviewNote || '';
-  const decision = document.getElementById('reviewActionSelect');
-  decision.value = 'approve';
-  const requiresReview = ['pending', 'pending_barangay', 'revision_requested'].includes(app?.applicationStatus);
-  document.getElementById('reviewDecisionControls').hidden = !requiresReview;
-  document.getElementById('reviewNoteInput').readOnly = !requiresReview;
-  document.getElementById('submitOwnerDecision').hidden = !requiresReview;
-  
-  if (!app) return;
-  const summary = document.getElementById('registrationSummary');
-  const details = [app.fullName, app.email, app.boardingHouseName, app.barangay,
-    ...(app.branches || []).map((branch, index) =>
-      `${index === 0 ? 'Main property' : 'Branch ' + (index + 1)}: ${branch.floors} floors · ${branch.rooms} rooms`)];
-  summary.replaceChildren(...details.filter(Boolean).map(value => {
-    const row = document.createElement('p');
-    row.textContent = value;
-    return row;
-  }));
-  renderReviewUploads('modalDocGrid', [
-    { label: 'Government ID', url: app.validIdPicture },
-    { label: 'Business Permit', url: app.businessPermit },
-    { label: 'Barangay Clearance', url: app.barangayClearance },
-    { label: 'Proof of Ownership', url: app.proofOfOwnership || DormMapPreview.attachment(app.supportingDocuments, 'proofOfOwnership') },
-    { label: 'Rental Permit', url: app.rentalPermit }
-  ]);
-  const select = document.getElementById('reviewBranchSelect');
-  select.replaceChildren(...app.branches.map((branch, index) => new Option(
-    `Branch ${index + 1}${index === 0 ? ' · Main property' : ''}${branch.barangay ? ' · ' + branch.barangay : ''}`, index
-  )));
-  select.onchange = () => renderReviewedBranch(app.branches[Number(select.value)], app);
-  openModal('reviewModal');
-  document.getElementById('reviewPanel').scrollTop = 0;
-  select.onchange();
-}
-
-function renderReviewedBranch(branch, owner) {
-  let photos = branch.galleryImages;
-  if (typeof photos === 'string') {
-    try { photos = JSON.parse(photos); } catch { photos = []; }
-  }
-  const labels = ['Outdoor Spaces', 'Living Area', 'Bedroom', 'Dining or Kitchenette', 'Bathroom',
-    ...Array.from({ length: 5 }, (_, index) => `Extra Photo ${index + 1}`)];
-  renderReviewUploads('reviewBranchPhotos', labels.map((label, index) => ({
-    label, url: Array.isArray(photos) ? photos[index] : null
-  })).filter((photo, index) => index < 5 || photo.url));
-  const target = document.getElementById('reviewBranchMap');
-  const hasPin = branch.latitude != null && branch.longitude != null &&
-    Number.isFinite(Number(branch.latitude)) && Number.isFinite(Number(branch.longitude));
-  target.hidden = !hasPin;
-  const address = branch.address && branch.address !== branch.barangay ? branch.address : null;
-  document.getElementById('reviewBranchLocation').textContent =
-    [address, branch.barangay, hasPin ? '' : 'Map pin unavailable'].filter(Boolean).join(' · ');
-  if (!hasPin || !window.L) return;
-  if (!reviewMap) {
-    reviewMap = L.map(target, { scrollWheelZoom: false });
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(reviewMap);
-  }
-  const pin = [Number(branch.latitude), Number(branch.longitude)];
-  const icon = dormMapPropertyPin(L, owner.publicMapUnregistered, owner);
-  if (reviewPin) reviewPin.setLatLng(pin).setIcon(icon);
-  else reviewPin = L.marker(pin, { icon }).addTo(reviewMap);
-  reviewMap.setView(pin, 17);
-  requestAnimationFrame(() => reviewMap.invalidateSize());
-}
-
-function renderReviewUploads(id, uploads) {
-  document.getElementById(id).innerHTML = uploads.map(file => `
-    <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-      <h4 class="text-sm font-semibold">${esc(file.label)}</h4>
-      ${DormMapPreview.render(file.url, file.label)}
-    </div>`).join('');
-}
-
-function closeReviewModal() { closeModal('reviewModal'); }
-
-async function submitAppReview() {
-  const id = document.getElementById('reviewAppId').value;
-  const action = document.getElementById('reviewActionSelect').value;
-  const note = document.getElementById('reviewNoteInput').value;
-  const submit = document.getElementById('submitOwnerDecision');
-  submit.disabled = true;
-  try {
+const applicationReview = DormMapOwnerReview({
+  load: id => req(`${api}/applications/${id}/details`),
+  canReview: app => ['pending', 'pending_barangay', 'revision_requested'].includes(app.applicationStatus),
+  async onDecision(id, action, note) {
     const result = await req(`${api}/applications/${id}/review`, { method: 'PATCH', body: JSON.stringify({ action, note }) });
-    closeReviewModal();
+    applicationReview.close();
     toast(result.message);
     loadApplications();
     loadOverview();
-  } catch (e) { toast(e.message, true); }
-  finally { submit.disabled = false; }
-}
+  },
+  onError: error => toast(error.message, true)
+});
+
+function openReviewModal(id) { applicationReview.open(id); }
 
 // 6. HOUSES
 const expandedBranchOwners = new Set();

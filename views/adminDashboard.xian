@@ -672,17 +672,7 @@
   </div>
 </div>
 
-<dialog id="ownerDocumentDialog" aria-labelledby="ownerDocumentTitle" class="m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl backdrop:bg-slate-950/60 sm:p-6">
-  <div class="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
-    <div><h2 id="ownerDocumentTitle" class="text-lg font-bold">Review details</h2><p id="ownerDocumentProperty" class="text-sm text-slate-600"></p></div>
-    <form method="dialog"><button type="submit" class="button secondary" autofocus>Close</button></form>
-  </div>
-  <div id="ownerReviewDetails" class="mt-4 space-y-4" aria-live="polite"></div>
-  <section id="ownerReviewDocuments" class="mt-5" hidden>
-    <h3 class="mb-2 font-bold text-slate-900">Documents</h3>
-    <div id="ownerDocumentFiles" class="grid gap-3 sm:grid-cols-2"></div>
-  </section>
-</dialog>
+{{> ownerApplicationReview}}
 <dialog id="nearbyPlaceDialog" aria-labelledby="nearbyPlaceTitle" class="rounded-2xl bg-white p-5 sm:p-6 shadow-2xl text-slate-900">
   <div class="flex items-center justify-between gap-4">
     <h2 id="nearbyPlaceTitle" class="text-lg font-bold"></h2>
@@ -1936,92 +1926,17 @@ async function loadOwners(page = ownerCurrentPage) {
   } catch (e) { toast(e.message, true); }
 }
 
-const ownerReviewDialog = document.getElementById('ownerDocumentDialog');
-let ownerReviewRequest = 0;
-const ownerReviewRent = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
-
-function ownerBranchReview(branch, selectedBranch) {
-  const rent = value => value != null && Number(value) > 0 ? ownerReviewRent.format(value) : '—';
-  const location = [...new Set([branch.address, branch.barangay].filter(Boolean))].join(', ');
-  const { latitude, longitude } = branch;
-  const map = latitude != null && longitude != null
-    ? `<div class="flex flex-wrap gap-3 text-emerald-700">
-      <a class="underline" href="https://www.openstreetmap.org/?mlat=${latitude}&amp;mlon=${longitude}#map=17/${latitude}/${longitude}" target="_blank" rel="noopener">OpenStreetMap</a>
-      <a class="underline" href="https://www.google.com/maps/search/?api=1&amp;query=${latitude},${longitude}" target="_blank" rel="noopener">Google Maps</a>
-    </div>` : '';
-  const roomTable = branch.rooms.length ? `<div class="table-wrap" tabindex="0" aria-label="Room inventory">
-    <table aria-label="Rooms in branch ${branch.number}">
-      <thead><tr><th>Room</th><th>Floor</th><th>Type</th><th>Capacity</th><th>Availability</th><th>Monthly rent</th></tr></thead>
-      <tbody>${branch.rooms.map(room => {
-        const basis = { bed: 'bedspace', person: 'person', room: 'room' }[room.rentalBasis] || 'room';
-        const availability = room.status === 'available' && room.availableSlots > 0
-          ? `${Number(room.availableSlots)} available` : (room.status === 'available' ? 'Full' : esc(room.status));
-        return `<tr><td>${esc(room.roomNumber)}</td><td>${esc(room.floor || '—')}</td><td>${esc(room.roomType || '—')}</td>
-          <td>${Number(room.capacity)}</td><td>${availability}</td><td>${rent(room.rentalPrice)}${Number(room.rentalPrice) > 0 ? ' / ' + basis : ''}</td></tr>`;
-      }).join('')}</tbody>
-    </table></div>` : '<p class="text-slate-600">No individual room records are on file for this branch.</p>';
-  return `<details class="rounded-xl border border-slate-200 bg-white" ${selectedBranch === Number(branch.id) ? 'open' : ''}>
-    <summary class="cursor-pointer rounded-xl bg-slate-50 p-3 text-sm font-semibold text-slate-900">
-      Branch ${branch.number} · ${esc(branch.name || 'Boarding house')} · ${branch.totalRooms} ${branch.totalRooms === 1 ? 'room' : 'rooms'}
-    </summary>
-    <div class="space-y-2 p-3 text-sm">
-      <p><strong>Location</strong> ${esc(location || 'Address not provided')}</p>
-      ${map}
-      <p><strong>Floors</strong> ${branch.floorCount ?? '—'} ${branch.declaredRooms != null ? ' · <strong>Declared rooms</strong> ' + Number(branch.declaredRooms) : ''}</p>
-      ${branch.rentPerRoom != null || branch.rentPerHead != null ? `<p><strong>Listed monthly rates</strong> ${rent(branch.rentPerRoom)} per room · ${rent(branch.rentPerHead)} per person</p>` : ''}
-      ${roomTable}
-    </div>
-  </details>`;
-}
-
-async function openOwnerDetails(id, selectedBranch, fromMap = false) {
-  const sequence = ++ownerReviewRequest;
-  const details = document.getElementById('ownerReviewDetails');
-  const files = document.getElementById('ownerDocumentFiles');
-  const documentsSection = document.getElementById('ownerReviewDocuments');
-  document.getElementById('ownerDocumentProperty').textContent = '';
-  details.textContent = 'Loading owner details…';
-  documentsSection.hidden = true;
-  files.replaceChildren();
-  if (!ownerReviewDialog.open) ownerReviewDialog.showModal();
-  try {
-    const { data: owner } = await request(`${api}/owners/${id}/details`);
-    if (sequence !== ownerReviewRequest) return;
-    const attachments = owner.supportingDocuments;
-    const documents = [
-      ['Business permit', owner.businessPermit],
-      ['Government ID', owner.validIdPicture || DormMapPreview.attachment(attachments, 'governmentId')],
-      ['Barangay clearance', owner.barangayClearance],
-      ['Property photo', owner.boardingHousePicture],
-      ['Rental permit', owner.rentalPermit],
-      ['Proof of ownership', owner.proofOfOwnership || DormMapPreview.attachment(attachments, 'proofOfOwnership')],
-      ['Sanitation permit', DormMapPreview.attachment(attachments, 'sanitationPermit')],
-      ['Fire safety permit', DormMapPreview.attachment(attachments, 'fireSafetyPermit')]
-    ].filter(([, url]) => url);
-    document.getElementById('ownerDocumentProperty').textContent = [owner.boardingHouseName, owner.fullName].filter(Boolean).join(' · ');
-    details.innerHTML = `
-      <p class="break-words text-sm text-slate-600">${[owner.email, owner.contactNumber].filter(Boolean).map(esc).join(' · ')}</p>
-      <h3 class="font-bold text-slate-900">Branches (${owner.branches.length})</h3>
-      ${owner.branches.map(branch => ownerBranchReview(branch, selectedBranch)).join('') || '<p class="text-sm text-slate-600">No property details on file.</p>'}
-      ${fromMap ? '<button type="button" class="button secondary" data-view-applications>View Applications List</button>' : ''}`;
-    details.querySelector('[data-view-applications]')?.addEventListener('click', () => {
-      ownerReviewDialog.close();
-      if (gisMap && window.dormMapCloseExpanded) window.dormMapCloseExpanded(gisMap);
-      document.querySelector('#adminNav [data-panel="owners"]').click();
-    });
-    files.innerHTML = documents.map(([label, url]) =>
-      `<section class="rounded-xl border border-slate-200 p-3"><h4 class="text-sm font-bold">${label}</h4>${DormMapPreview.render(url, label)}</section>`
-    ).join('') || '<p class="text-sm text-slate-600">No documents attached.</p>';
-    documentsSection.hidden = false;
-  } catch (error) {
-    if (sequence === ownerReviewRequest) details.textContent = error.message;
+const applicationReview = DormMapOwnerReview({
+  load: id => request(`${api}/owners/${id}/details`),
+  onReturnToApplications() {
+    if (gisMap) window.dormMapCloseExpanded?.(gisMap);
+    document.querySelector('#adminNav [data-panel="owners"]').click();
   }
-}
-ownerReviewDialog.addEventListener('close', () => {
-  ownerReviewRequest++;
-  document.getElementById('ownerDocumentFiles').replaceChildren();
-  document.getElementById('ownerReviewDetails').replaceChildren();
 });
+
+function openOwnerDetails(id, selectedBranch, fromMap = false) {
+  applicationReview.open(id, { selectedBranch, fromMap });
+}
 
 function selectOwnerAction(select, id) {
   const action = select.value;

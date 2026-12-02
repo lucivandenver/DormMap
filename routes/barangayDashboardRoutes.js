@@ -32,6 +32,7 @@ router.patch('/api/branches/:id/review', controller.reviewBranchApplication);
 
 // Owner Applications & Boarding Houses
 router.get('/api/applications', controller.applications);
+router.get('/api/applications/:id/details', controller.applicationDetails);
 router.patch('/api/applications/:id/review', controller.reviewApplication);
 router.patch('/api/houses/:id/map-status', controller.updatePublicMapStatus);
 router.get('/api/houses', controller.houses);

@@ -1071,6 +1071,15 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.match(branchExtra, /^\/uploads\/property-/);
       assert.equal((await request(branchExtra)).status, 200);
       assert.equal(application.branches[1].longitude, 121.470195);
+      const reviewPath = `/barangay-dashboard/api/applications/${created.id}/details`;
+      const barangayReview = await request(reviewPath, mainOfficialCookie);
+      const bploReview = await request(`/admin/api/owners/${created.id}/details`, await login(admin.email));
+      assert.equal(barangayReview.status, 200);
+      assert.equal(bploReview.status, 200);
+      const { data: sharedReview } = await barangayReview.json();
+      assert.deepEqual(sharedReview, (await bploReview.json()).data);
+      assert.equal(sharedReview.branches[1].galleryImages[7], branchExtra);
+      assert.equal(sharedReview.branches[0].declaredRooms, 2);
       const branchOfficial = await User.create({
         fullName: 'Branch location official', email: `branch-location-${suffix}@example.test`, password,
         accountType: 'barangay', barangay: 'Labasan', applicationStatus: 'approved', emailVerified: true

@@ -1,0 +1,46 @@
+<dialog id="ownerApplicationReview" aria-labelledby="reviewTitle" class="m-auto max-h-[calc(100dvh-2.5rem)] w-[calc(100%-1.5rem)] max-w-3xl overflow-y-auto overscroll-contain rounded-2xl bg-white px-4 pb-5 text-slate-900 shadow-2xl backdrop:bg-slate-950/60 backdrop:backdrop-blur-sm sm:px-6">
+  <div class="sticky top-0 z-[500] flex items-center justify-between gap-4 border-b bg-white py-4">
+    <div>
+      <h3 id="reviewTitle" class="text-lg font-bold">Review Owner Application &amp; Verification Documents</h3>
+      <p class="text-xs text-slate-500">Review the details and documents submitted during registration.</p>
+    </div>
+    <form method="dialog"><button type="submit" autofocus aria-label="Close application review" class="text-xl font-bold text-slate-400 hover:text-slate-600">✕</button></form>
+  </div>
+  <p id="reviewStatus" class="mt-4 text-sm text-slate-600" role="status" hidden></p>
+  <div id="reviewContent" hidden>
+    <div class="mt-4">
+      <p class="mb-2 text-xs font-bold uppercase tracking-wider text-slate-700">Uploaded Verification Documents</p>
+      <div id="registrationSummary" class="mb-4 space-y-1 break-words text-sm"></div>
+      <div id="modalDocGrid" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <div class="mt-4 space-y-3">
+        <label class="block text-sm font-bold">Property photos and location
+          <select id="reviewBranchSelect" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm"></select>
+        </label>
+        <p id="reviewBranchLocation" class="text-sm text-slate-600"></p>
+        <div id="reviewBranchMap" class="relative isolate h-44 rounded-xl border border-slate-200" hidden></div>
+        <div id="reviewBranchPhotos" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+        <div id="reviewRoomInventory" class="space-y-2 text-sm"></div>
+      </div>
+    </div>
+    <form id="reviewDecisionForm" class="mt-6 space-y-4 border-t pt-4">
+      <div id="reviewDecisionControls" hidden>
+        <label for="reviewActionSelect" class="block text-xs font-bold text-slate-700">Official Decision Action</label>
+        <select id="reviewActionSelect" class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm font-bold">
+          <option value="approve">Approve and submit to BPLO</option>
+          <option value="revision">Request Revision from Owner</option>
+          <option value="reject">Reject Application</option>
+        </select>
+      </div>
+      <div>
+        <label for="reviewNoteInput" class="block text-xs font-bold text-slate-700">Official Review Note / Remarks</label>
+        <textarea id="reviewNoteInput" class="mt-1 min-h-24 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm" placeholder="Add official inspection notes, required document revisions, or feedback for the owner..."></textarea>
+      </div>
+      <div class="flex flex-wrap justify-end gap-2 pt-2">
+        <button id="reviewApplicationsLink" type="button" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-emerald-700" hidden>View Applications List</button>
+        <button id="reviewClose" type="button" class="rounded-xl border border-slate-200 px-4 py-2 text-sm font-semibold text-slate-700">Close</button>
+        <button id="submitOwnerDecision" type="submit" class="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" hidden>Submit Decision</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+<script src="/js/owner-application-review.js?v=1"></script>

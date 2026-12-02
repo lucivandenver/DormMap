@@ -5,12 +5,16 @@
 <script src="/js/landing-search.js?v=3"></script>
 <body class="min-h-screen bg-slate-50 text-slate-800 antialiased">
   <header class="fixed inset-x-0 top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-    <div class="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-      <a href="/" class="flex items-center gap-3 text-slate-950 no-underline">
-        <img src="/images/dormmap-logo.png" alt="" class="h-11 w-11 rounded-full border border-emerald-100 bg-white object-contain p-1">
-        <span><strong class="block text-lg font-extrabold leading-tight">DormMap</strong><span class="block text-[10px] font-bold uppercase tracking-wider text-emerald-800">Bongabong boarding houses</span></span>
+    <div class="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-3 sm:gap-4 sm:px-4 sm:px-6 lg:px-8">
+      <a href="/" class="flex min-w-0 items-center gap-2 text-slate-950 no-underline">
+        <img src="/images/dormmap-logo.png" alt="" class="h-9 w-9 shrink-0 rounded-full sm:h-11 sm:w-11 border border-emerald-100 bg-white object-contain p-1">
+        <span><strong class="block text-lg font-extrabold leading-tight">DormMap</strong><span class="hidden text-[10px] font-bold uppercase tracking-wider text-emerald-800 sm:block">Bongabong boarding houses</span></span>
       </a>
-      <nav class="flex items-center gap-2 text-sm font-semibold sm:gap-5"><a class="text-slate-700 hover:text-emerald-800" href="/">Home</a><a class="text-slate-700 hover:text-emerald-800" href="#listingMapSection">Map</a><a class="rounded-full bg-emerald-950 px-4 py-2 text-white hover:bg-emerald-800" href="/login">Sign in</a></nav>
+      <nav class="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-xs font-semibold sm:gap-5 sm:text-sm" aria-label="Main navigation">
+        <a class="text-slate-700 hover:text-emerald-800" href="/">Home</a>
+        <a class="text-slate-700 hover:text-emerald-800" href="/login">Sign in</a>
+        <a class="rounded-full bg-emerald-950 px-3 py-2 text-white hover:bg-emerald-800 sm:px-4" href="/register">Sign up</a>
+      </nav>
     </div>
   </header>
 
@@ -23,174 +27,35 @@
     <section id="listingMapSection" class="scroll-mt-24" aria-label="Map of verified boarding houses">
       <div id="listingMap" class="relative isolate h-[min(65dvh,36rem)] min-h-[25rem] rounded-2xl bg-slate-200">
         <details id="listingMapTools" open class="admin-map-tools">
-          <summary>Map filters <span id="listingResultsStatus" role="status" class="ml-2 font-medium text-slate-500">Loading listings…</span></summary>
-      <div class="mt-2 grid grid-cols-2 gap-2 lg:grid-cols-6">
-        <label class="col-span-2"><span class="mb-1 block text-xs font-bold text-slate-600">Name</span><input id="listingSearch" type="search" placeholder="Search boarding house name" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100"></label>
-        <label><span class="mb-1 block text-xs font-bold text-slate-600">Barangay</span><select id="listingBarangay" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="">All barangays</option></select></label>
-        <label><span class="mb-1 block text-xs font-bold text-slate-600">Boarding type</span><select id="listingType" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="">All types</option></select></label>
-        <label><span class="mb-1 block text-xs font-bold text-slate-600">Nearby place</span><select id="listingPlace" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm"><option value="">Any nearby place</option></select></label>
-        <div class="grid grid-cols-2 gap-2"><label><span class="mb-1 block text-xs font-bold text-slate-600">Min price</span><input id="listingMinPrice" type="number" min="0" inputmode="decimal" placeholder="₱0" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"></label><label><span class="mb-1 block text-xs font-bold text-slate-600">Max price</span><input id="listingMaxPrice" type="number" min="0" inputmode="decimal" placeholder="No limit" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm"></label></div>
-      </div>
+          <summary>Map filters <span id="listingResultsStatus" role="status" class="ml-2 font-medium text-slate-500">Press Filter to show listings.</span></summary>
+          <form id="listingFilters" class="mt-2">
+            <div class="grid grid-cols-2 gap-2 lg:grid-cols-[2fr_repeat(3,minmax(0,1fr))_minmax(9rem,1fr)]">
+              <div class="relative col-span-2 lg:col-span-1">
+                <label for="listingSearch" class="mb-1 block text-xs font-bold text-slate-600">Name</label>
+                <input id="listingSearch" type="search" placeholder="Search boarding house name" autocomplete="off" aria-controls="listingSuggestions" aria-expanded="false" class="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-100">
+                <ul id="listingSuggestions" class="absolute inset-x-0 top-full z-10 mt-1 max-h-44 overflow-auto rounded-xl border border-slate-200 bg-white shadow-lg" aria-label="Boarding house suggestions" hidden></ul>
+              </div>
+              <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Barangay</span><select id="listingBarangay" class="w-full rounded-xl border border-slate-200 bg-white px-2 py-2.5 text-sm"><option value="">All barangays</option></select></label>
+              <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Boarding type</span><select id="listingType" class="w-full rounded-xl border border-slate-200 bg-white px-2 py-2.5 text-sm"><option value="">All types</option></select></label>
+              <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Nearby place</span><select id="listingPlace" class="w-full rounded-xl border border-slate-200 bg-white px-2 py-2.5 text-sm"><option value="">Any nearby place</option></select></label>
+              <div class="grid min-w-0 grid-cols-2 gap-2">
+                <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Min price</span><input id="listingMinPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="₱0" class="w-full rounded-xl border border-slate-200 px-2 py-2.5 text-sm"></label>
+                <label class="min-w-0"><span class="mb-1 block text-xs font-bold text-slate-600">Max price</span><input id="listingMaxPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Any" class="w-full rounded-xl border border-slate-200 px-2 py-2.5 text-sm"></label>
+              </div>
+            </div>
+            <div class="mt-2.5 flex flex-wrap gap-2">
+              <button type="submit" class="rounded-xl bg-emerald-700 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-800">Filter</button>
+              <button id="resetListingFilters" type="button" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:border-emerald-300">Reset</button>
+              <button id="refreshListings" type="button" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold hover:border-emerald-300 disabled:opacity-60">Refresh</button>
+            </div>
+          </form>
         </details>
       </div>
     </section>
 
+    <button id="showListingCards" type="button" class="mt-4 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-sm font-semibold text-emerald-800" hidden>Show listing cards</button>
     <section id="allBoardingHouseListings" data-paginate data-page-size="6" class="mt-6 grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-live="polite"></section>
   </main>
 
-  <script>
-    (() => {
-      const results = document.getElementById('allBoardingHouseListings');
-      const status = document.getElementById('listingResultsStatus');
-      const controls = ['listingSearch', 'listingBarangay', 'listingType', 'listingMinPrice', 'listingMaxPrice', 'listingPlace'].map(id => document.getElementById(id));
-      const queryKeys = ['q', 'barangay', 'type', 'min', 'max', 'place'];
-      const params = new URLSearchParams(location.search);
-      for (const [index, key] of queryKeys.entries()) {
-        const value = params.get(key);
-        const control = controls[index];
-        if (!value) continue;
-        if (control.tagName === 'SELECT') control.add(new Option(value, value));
-        control.value = value;
-      }
-      const tools = document.getElementById('listingMapTools');
-      const placeLookup = new Map();
-      const mapCenter = [12.7563, 121.492];
-      let listingMap, listingPins, drawVersion = 0;
-      if (window.L) {
-        listingMap = L.map('listingMap', { zoomControl: false }).setView(mapCenter, 13);
-        listingMap.zoomControl = L.control.zoom({ position: 'bottomleft' }).addTo(listingMap);
-        listingPins = L.featureGroup().addTo(listingMap);
-        dormMapFullMap(L, listingMap, L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap contributors' }).addTo(listingMap));
-        L.DomEvent.disableClickPropagation(tools);
-        L.DomEvent.disableScrollPropagation(tools);
-      }
-      function listingDetailsUrl(house) { return '/?listing=' + encodeURIComponent(house.id) + '#map'; }
-
-      async function nearbyPlace(name) {
-        if (!placeLookup.has(name)) {
-          placeLookup.set(name, fetch('/api/map-place?' + new URLSearchParams({ name, kind: 'institution' })).then(async response => {
-            const data = await response.json();
-            if (!response.ok || !DormMapSearch.hasCoordinates(data)) throw new Error(data.error || 'Nearby place location unavailable.');
-            return data;
-          }).catch(error => { placeLookup.delete(name); throw error; }));
-        }
-        return placeLookup.get(name);
-      }
-
-      function drawPins(matches, place, fit) {
-        if (!listingMap) return;
-        listingPins.clearLayers();
-        for (const house of matches.filter(DormMapSearch.hasCoordinates)) {
-          const popup = window.dormMapListingPopup(house, { onDetails: () => location.assign(listingDetailsUrl(house)) });
-          const pin = L.marker([Number(house.latitude), Number(house.longitude)], {
-            icon: dormMapPropertyPin(L, false, house), title: title(house)
-          }).addTo(listingPins).bindPopup(popup);
-          pin.on('popupopen', () => window.dormMapRefreshListingDistance(L, popup, house));
-        }
-        if (place) {
-          const label = document.createElement('strong');
-          label.textContent = place.name;
-          L.marker([Number(place.latitude), Number(place.longitude)]).addTo(listingPins).bindPopup(label);
-        }
-        const bounds = listingPins.getBounds();
-        if (fit && bounds.isValid()) listingMap.fitBounds(bounds, {
-          paddingTopLeft: [28, Math.min(tools.offsetHeight + 24, listingMap.getSize().y * .55)],
-          paddingBottomRight: [28, 64], maxZoom: 16, animate: false
-        });
-        else if (fit) listingMap.setView(mapCenter, 13);
-      }
-      const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-      const title = house => [house.propertyName || house.boardingHouseName || house.name || 'Boarding House', house.branchNumber ? `Branch ${house.branchNumber}` : ''].filter(Boolean).join(' · ');
-      const price = house => {
-        const min = Number(house.rentalPriceMin || house.rentPerHead || house.rentPerRoom || 0);
-        const max = Number(house.rentalPriceMax || 0);
-        if (min > 0 && max > 0 && min !== max) return `₱${min.toLocaleString()}–₱${max.toLocaleString()} / month`;
-        return min > 0 ? `₱${min.toLocaleString()} / month` : 'Contact for price';
-      };
-      let houses = [];
-      async function draw(fit = false) {
-        const version = ++drawVersion;
-        const [query, barangay, type, min, max, placeName] = controls.map(control => control.value);
-        const minimum = min === '' ? null : Number(min);
-        const maximum = max === '' ? null : Number(max);
-        let place, warning = '';
-        if (placeName) {
-          status.textContent = 'Finding the selected nearby place…';
-          try { place = await nearbyPlace(placeName); }
-          catch (error) { warning = error.message; }
-        }
-        if (version !== drawVersion) return;
-        if (minimum !== null && maximum !== null && minimum > maximum) warning = 'Maximum price must be at least the minimum price.';
-        if (minimum < 0 || maximum < 0) warning = 'Prices must be zero or greater.';
-        const filtered = warning ? [] : DormMapSearch.filter(houses, {
-          query: query.trim(), barangay, type, minimum, maximum, place, placeKind: 'institution'
-        });
-        drawPins(filtered, place, fit);
-        status.textContent = warning || `${filtered.length} verified boarding house${filtered.length === 1 ? '' : 's'} found.`;
-        results.innerHTML = filtered.map(house => {
-          const cover = house.boardingHousePicture || house.galleryImages?.find(Boolean) || '';
-          const types = [...new Set([house.propertyType, ...(Array.isArray(house.roomTypes) ? house.roomTypes : [])].filter(Boolean))];
-          const image = cover ? `<img src="${escape(cover)}" alt="${escape(title(house))}" loading="lazy" class="h-48 w-full object-cover" onerror="this.remove()">` : '<div class="flex h-48 items-center justify-center bg-slate-100 text-sm font-semibold text-slate-400">No property photo</div>';
-          return `<article class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><div class="relative">${image}<span class="absolute left-3 top-3 rounded-full bg-white px-3 py-1 text-xs font-bold text-emerald-900 shadow-sm">✓ Verified</span></div><div class="space-y-3 p-4"><div><h2 class="truncate text-lg font-bold text-slate-950">${escape(title(house))}</h2><p class="mt-1 text-sm text-slate-600">${escape(house.barangay || house.boardingHouseAddress || 'Bongabong')}</p></div><div class="flex flex-wrap gap-2 text-xs"><span class="rounded-full bg-slate-100 px-3 py-1.5 font-semibold text-slate-700">${Number(house.roomsAvailable || 0)} available rooms</span>${types.map(item => `<span class="rounded-full bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-800">${escape(item)}</span>`).join('')}</div><div class="flex items-center justify-between gap-3 border-t border-slate-100 pt-3"><span class="font-bold text-emerald-950">${price(house)}</span><a class="shrink-0 rounded-full bg-emerald-950 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800" href="${listingDetailsUrl(house)}">View details</a></div></div></article>`;
-        }).join('') || '<div class="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500 sm:col-span-2 xl:col-span-3">No verified boarding houses match those filters.</div>';
-      }
-      controls.forEach(input => input.addEventListener('input', () => {
-        window.DormMapPagination?.reset(results);
-        const selected = new URLSearchParams();
-        for (const [index, key] of queryKeys.entries()) if (controls[index].value) selected.set(key, controls[index].value);
-        history.replaceState(null, '', '/boarding-houses' + (selected.size ? '?' + selected : '') + location.hash);
-        draw(true);
-      }));
-      let loading = false;
-      let queued = false;
-      let timer;
-      let loaded = false;
-      async function refresh() {
-        if (loading) { queued = true; return; }
-        loading = true;
-        try {
-          const response = await fetch('/api/boarding-houses', { cache: 'no-store' });
-          if (!response.ok) throw new Error('Listings are temporarily unavailable.');
-          const data = await response.json();
-          houses = (Array.isArray(data) ? data : []).filter(house => house.registrationStatus === 'registered');
-          const barangays = [...new Set(houses.map(house => house.barangay).filter(Boolean))].sort();
-          const types = [...new Set(houses.flatMap(house => [house.propertyType, ...(Array.isArray(house.roomTypes) ? house.roomTypes : [])]).filter(Boolean))].sort();
-          for (const [control, options] of [[controls[1], barangays], [controls[2], types]]) {
-            const selected = control.value;
-            control.replaceChildren(control.options[0], ...options.map(item => new Option(item, item)));
-            if (selected && !options.includes(selected)) control.add(new Option(selected, selected));
-            control.value = selected;
-          }
-          const firstLoad = !loaded;
-          loaded = true;
-          draw(firstLoad);
-        } catch {
-          status.textContent = 'Listings are temporarily unavailable. Retrying automatically.';
-        } finally {
-          loading = false;
-          if (queued) { queued = false; schedule(); }
-        }
-      }
-      function schedule() {
-        if (timer || document.hidden) return;
-        timer = setTimeout(() => { timer = null; refresh(); }, 300);
-      }
-      if (matchMedia('(max-width: 640px)').matches) tools.open = false;
-      fetch('/api/institutions').then(response => response.json()).then(places => {
-        const control = controls[5];
-        for (const item of (Array.isArray(places) ? places : [])) {
-          if (item.name && !Array.from(control.options).some(option => option.value === item.name)) control.add(new Option(item.name, item.name));
-        }
-      }).catch(() => {});
-      refresh();
-      const events = new EventSource('/api/landing/events');
-      let connected = false;
-      events.addEventListener('landing-update', () => {
-        if (connected || loaded) schedule();
-        connected = true;
-      });
-      document.addEventListener('visibilitychange', schedule);
-      setInterval(() => { if (events.readyState !== EventSource.OPEN || !loaded) schedule(); }, 30000);
-    })();
-  </script>
+  <script src="/js/public-listing-map.js?v=1"></script>
 </body>

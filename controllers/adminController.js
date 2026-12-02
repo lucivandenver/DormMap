@@ -1,3 +1,4 @@
+import { ownerReviewDetails, ownerReviewAttributes } from '../services/ownerApplicationDetails.js';
 import { administrativeProperties } from '../services/administrativeProperties.js';
 import { boardingHouseCoordinates } from '../services/dormListingService.js';
 import { BONGABONG_BARANGAY_COORDS } from '../config/bongabongBarangays.js';
@@ -964,12 +965,9 @@ export const ownerApplicationDetails = async (req, res, next) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid owner.' });
     const owner = await User.findOne({ where: { id, accountType: 'boarding_house_owner', isArchived: false },
-      attributes: ['id', 'fullName', 'email', 'contactNumber', 'boardingHouseName', 'boardingHouseAddress', 'barangay',
-        'boardingHouseLatitude', 'boardingHouseLongitude', 'mapPin', 'boardingHousePicture', 'rentPerRoom', 'rentPerHead',
-        'supportingDocuments', 'validIdPicture', 'businessPermit', 'barangayClearance', 'rentalPermit', 'proofOfOwnership'], raw: true });
+      attributes: ownerReviewAttributes });
     if (!owner) return res.status(404).json({ error: 'Owner application not found.' });
-    const branches = (await administrativeProperties([owner], true)).get(id);
-    res.json({ data: { ...owner, branches } });
+    res.json({ data: await ownerReviewDetails(owner) });
   } catch (error) { next(error); }
 };
 
