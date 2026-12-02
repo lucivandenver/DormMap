@@ -181,7 +181,9 @@ export const downloadReceipt = async (req, res, next) => {
     const owner = await User.findByPk(payment.ownerId);
     const room = payment.roomId ? await OwnerRoom.findByPk(payment.roomId) : null;
 
-    const html = generateReceiptHtml({ receipt: receipt || { receiptNumber: `REC-${payment.id}`, paidAt: payment.paidAt }, payment, tenant, owner, room });
+    const branchId = payment.boardingHouseId || room?.boardingHouseId;
+    const boardingHouse = branchId ? await BoardingHouse.findOne({ where: { id: branchId, ownerId: payment.ownerId }, attributes: ['name'] }) : null;
+    const html = generateReceiptHtml({ boardingHouse, receipt: receipt || { receiptNumber: `REC-${payment.id}`, paidAt: payment.paidAt }, payment, tenant, owner, room });
     res.setHeader('Content-Type', 'text/html');
     res.send(html);
   } catch (err) {

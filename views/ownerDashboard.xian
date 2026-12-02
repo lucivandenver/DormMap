@@ -1,4 +1,5 @@
 {{> head}}
+<script src="/js/portal-messaging.js?v=1"></script>
 <link rel="stylesheet" href="/css/report-print.css">
 <script src="/js/report-print.js?v=2"></script>
 <link rel="stylesheet" href="/css/report-analytics.css?v=2">
@@ -812,21 +813,8 @@
       </section>
 
       <!-- PANEL 8: MESSAGES -->
-      <section data-panel="messages" class="hidden space-y-4">
-        <h2 class="text-lg font-bold text-slate-800">Messaging Hub</h2>
-        <div class="grid gap-4 md:grid-cols-3 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden h-[500px]">
-          <div class="flex min-h-0 min-w-0 flex-col border-r border-slate-100">
-            <div class="min-h-0 flex-1 space-y-2 overflow-y-auto p-4" id="inboxList" data-paginate></div>
-          </div>
-          <div class="col-span-2 flex min-h-0 min-w-0 flex-col bg-slate-50/50">
-            <div class="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" id="messageChat" data-paginate data-page-last></div>
-            <form id="sendMessageForm" class="p-3 border-t border-slate-200 bg-white flex gap-2">
-              <input type="hidden" id="msgRecipientId">
-              <input type="text" id="msgInput" placeholder="Write your message..." class="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:border-emerald-700">
-              <button type="submit" class="bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-emerald-800 transition">Send</button>
-            </form>
-          </div>
-        </div>
+      <section data-panel="messages" class="hidden">
+        {{> portalInbox chatSearch="Search tenant or contact name…"}}
       </section>
 
       <!-- PANEL 9: NOTIFICATIONS -->
@@ -3597,69 +3585,8 @@
     }
   }
 
-  // ─── Messaging ───
-  let ownerMessages = [];
-  let messageRequest;
-  async function loadMessages() {
-    if (messageRequest) return messageRequest;
-    messageRequest = ownerRequest('/owner-dashboard/api/messages').then(({ data }) => {
-      ownerMessages = data;
-      const inbox = document.getElementById('inboxList');
-      const peers = new Map();
-      for (const message of data) {
-        if (!peers.has(message.peerId)) peers.set(message.peerId, message);
-      }
-      inbox.innerHTML = [...peers].map(([peer, message]) => `
-        <button type="button" onclick="openChat(${Number(peer)})" class="w-full rounded-xl border border-slate-100 p-3 text-left hover:bg-slate-50">
-          <h4 class="text-sm font-bold text-slate-800">${esc(message.peerName)}</h4>
-          <p class="mt-1 truncate text-xs text-slate-500">${esc(message.message)}</p>
-        </button>
-      `).join('');
-      const selectedPeer = Number(document.getElementById('msgRecipientId').value);
-      if (selectedPeer) renderOwnerChat(selectedPeer);
-    }).catch(error => ownerToast(error.message, true)).finally(() => { messageRequest = null; });
-    return messageRequest;
-  }
-
-  function openChat(peerId) {
-    document.getElementById('msgRecipientId').value = peerId;
-    window.DormMapPagination?.reset(document.getElementById('messageChat'));
-    renderOwnerChat(Number(peerId));
-  }
-
-  function renderOwnerChat(peerId) {
-    const messages = ownerMessages.filter(message => Number(message.peerId) === peerId).reverse();
-    const chat = document.getElementById('messageChat');
-    chat.innerHTML = messages.map(message => `
-      <div class="flex ${message.senderId === peerId ? 'justify-start' : 'justify-end'}">
-        <div class="max-w-xs rounded-2xl px-4 py-2 text-sm ${message.senderId === peerId ? 'bg-slate-200 text-slate-800' : 'bg-emerald-700 text-white'}">
-          ${esc(message.message)}
-        </div>
-      </div>
-    `).join('');
-  }
-
-  document.getElementById('sendMessageForm').addEventListener('submit', async event => {
-    event.preventDefault();
-    const recipientId = document.getElementById('msgRecipientId').value;
-    const input = document.getElementById('msgInput');
-    if (!recipientId || !input.value.trim()) return;
-    const button = event.currentTarget.querySelector('button[type="submit"]');
-    button.disabled = true;
-    try {
-      await ownerRequest('/owner-dashboard/api/messages', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipientId, message: input.value })
-      });
-      input.value = '';
-      if (messageRequest) await messageRequest;
-      await loadMessages();
-    } catch (error) {
-      ownerToast(error.message, true);
-    } finally {
-      button.disabled = false;
-    }
-  });
+  const inbox = DormMapMessages.inbox(document.querySelector('[data-portal-inbox]'), '/owner-dashboard/api/messages');
+  function loadMessages() { return inbox.load(); }
 
   async function loadOwnerMaintenance() {
     const {data}=await ownerRequest('/owner-dashboard/api/maintenance');

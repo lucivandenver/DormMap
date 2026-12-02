@@ -136,6 +136,7 @@ export const OwnerMessage = sequelize.define('OwnerMessage', {
   message:     { type: DataTypes.TEXT,    allowNull: false },
   isRead:      { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   subject:     { type: DataTypes.STRING,  allowNull: true },
+  attachmentUrl: { type: DataTypes.STRING, allowNull: true },
 }, { tableName: 'OwnerMessages' });
 
 export const OwnerNotification = sequelize.define('OwnerNotification', {

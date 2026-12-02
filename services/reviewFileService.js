@@ -1,3 +1,4 @@
+import { BarangayMessage } from '../models/adminModels.js';
 import { hasRecordedRentProof } from './rentPaymentRecords.js';
 import { photoType } from './propertyPhotoService.js';
 import { findActiveRental } from './rentalIdentityService.js';
@@ -8,7 +9,7 @@ import { DataTypes, Op } from 'sequelize';
 import { sequelize } from '../models/db.js';
 import { User } from '../models/userModel.js';
 import { TenantApplication } from '../models/tenantModels.js';
-import { BoardingHouse, OwnerPayment } from '../models/ownerModels.js';
+import { BoardingHouse, OwnerPayment, OwnerMessage } from '../models/ownerModels.js';
 
 export const ReviewFile = sequelize.define('ReviewFile', {
   id: { type: DataTypes.CHAR(36), primaryKey: true },
@@ -34,6 +35,13 @@ export async function storeReviewFile(file, userId, scope = 'registration', tran
       !(file.mimetype === 'application/pdf' && bytes.subarray(0, 5).toString('ascii') === '%PDF-')) {
     throw Object.assign(new Error('Upload a valid JPG, PNG, WebP, or PDF ID.'), { status: 422 });
   }
+  if (scope === 'chat-image') {
+    const type = photoType(bytes);
+    if (!type || type !== file.mimetype || bytes.length > 3 * 1024 * 1024) {
+      throw Object.assign(new Error('Choose a JPG, PNG, or WebP image up to 3 MB.'), { status: 422 });
+    }
+    filename = 'message.' + ({ 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' })[type];
+  }
   if (['payment-qr', 'payment-proof', 'reservation-proof'].includes(scope)) {
     const type = photoType(bytes);
     if (!type || type !== file.mimetype || bytes.length > 5 * 1024 * 1024) {
@@ -47,6 +55,14 @@ export async function storeReviewFile(file, userId, scope = 'registration', tran
 
 async function canReview(viewer, file) {
   if (viewer.isArchived || viewer.isSuspended) return false;
+  if (file.scope === 'chat-image') {
+    const where = {
+      attachmentUrl: `/documents/${file.id}/${file.filename}`,
+      [Op.or]: [{ senderId: viewer.id }, { recipientId: viewer.id }]
+    };
+    const records = await Promise.all([OwnerMessage.count({ where }), BarangayMessage.count({ where })]);
+    return records.some(Boolean);
+  }
   if (viewer.id === file.userId) return true;
   if (file.scope === 'payment-qr') {
     const rental = viewer.accountType === 'tenant' ? await findActiveRental(viewer) : null;

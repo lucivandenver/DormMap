@@ -1,3 +1,4 @@
+import { messageImageUpload } from '../middleware/messageImageUpload.js';
 import express from 'express';
 import { requireSuperAdmin } from '../middleware/adminAuth.js';
 import * as controller from '../controllers/adminController.js';
@@ -8,6 +9,8 @@ router.use(requireSuperAdmin);
 // Dashboard Page & Overview
 router.get('/', controller.adminDashboardPage);
 router.get('/api/overview', controller.overview);
+router.get('/api/messages', controller.messages);
+router.post('/api/messages', messageImageUpload, controller.sendMessage);
 router.get('/api/registration-analytics', controller.registrationAnalytics);
 router.get('/api/map-data', controller.adminMapData);
 router.get('/api/featured-listings', controller.getFeaturedListings);

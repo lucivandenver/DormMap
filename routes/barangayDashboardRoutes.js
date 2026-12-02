@@ -1,3 +1,4 @@
+import { messageImageUpload } from '../middleware/messageImageUpload.js';
 import express from 'express';
 import multer from 'multer';
 import { requireBarangayOfficial } from '../middleware/barangayAuth.js';
@@ -44,7 +45,7 @@ router.get('/api/map-houses', controller.mapHouses);
 
 // Communication, Tenants, Reports & Profile
 router.get('/api/messages', controller.messages);
-router.post('/api/messages', controller.sendMessage);
+router.post('/api/messages', messageImageUpload, controller.sendMessage);
 router.get('/api/notifications', controller.notifications);
 router.get('/api/audit-logs', controller.auditLogs);
 router.post('/api/announcements', controller.publishAnnouncement);

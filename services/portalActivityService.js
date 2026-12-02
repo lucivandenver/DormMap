@@ -14,7 +14,7 @@ export function notificationTarget(role, type='', link='') {
   role=normalizeRole(role);
   const base=paths[role]; if(!base)return '/login';
   const aliases=role==='tenant'?{messages:'messaging',payments:'payments',applications:'dashboard',rooms:'my-room',profile:'profile'}:role==='super_admin'?{applications:'owners',profile:'owners',permit:'permits'}:role==='barangay'?{applications:'applications',owners:'applications',branches:'houses',profile:'applications',permit:'permits',alerts:'permits'}:{applications:'tenants',branches:'profile',profile:'my-profile'};
-  const allowed={super_admin:['overview','owners','barangays','submissions','data_requests','renewals','permits','maintenance','announcements','audit'],barangay:['overview','houses','applications','messages','notifications','submissions','data_requests','renewals','permits','announcements'],boarding_house_owner:['overview','profile','my-profile','rooms','tenants','payments','applications','inquiries','messages','maintenance','permit','notifications'],tenant:['dashboard','messaging','payments','maintenance','documents','announcements','my-room','profile','notifications']}[role];
+  const allowed={super_admin:['overview','owners','messages','barangays','submissions','data_requests','renewals','permits','maintenance','announcements','audit'],barangay:['overview','houses','applications','messages','notifications','submissions','data_requests','renewals','permits','announcements'],boarding_house_owner:['overview','profile','my-profile','rooms','tenants','payments','applications','inquiries','messages','maintenance','permit','notifications'],tenant:['dashboard','messaging','payments','maintenance','documents','announcements','my-room','profile','notifications']}[role];
   let panel=String(link).startsWith('#')?String(link).slice(1):'';
   if(!panel)panel=/barangay_registration/.test(type)?'barangays':/data_request|reminder|submission/.test(type)?(role==='barangay'?'data_requests':'submissions'):/message|inquiry/.test(type)?'messages':/payment|bill/.test(type)?'payments':/maintenance/.test(type)?'maintenance':/branch/.test(type)?'branches':/application|tenant_confirmed/.test(type)?'applications':/renewal/.test(type)?(['super_admin','barangay'].includes(role)?'renewals':'permit'):/permit/.test(type)?'permit':/announcement/.test(type)?'announcements':/document/.test(type)?'profile':/account/.test(type)?'profile':/registration/.test(type)?'applications':'notifications';
   if(role==='boarding_house_owner'&&type==='application_update')panel='my-profile';
@@ -78,7 +78,7 @@ export function installPortalActivity(app) {
     // Tenant -> owner already creates its own message notification in its controller.
     const sender=await User.findByPk(row.senderId);
     if(model===OwnerMessage&&sender?.accountType==='tenant')return;
-    const data={title:`New message from ${sender?.fullName||'a user'}`,body:String(row.message).slice(0,180),type:'message'};
+    const data={title:`New message from ${sender?.fullName||'a user'}`,body:(row.message || (row.attachmentUrl ? 'Photo attachment' : '')).slice(0,180),type:'message'};
     if(recipient.accountType==='boarding_house_owner')await OwnerNotification.create({...data,ownerId:recipient.id,link:'#messages'});else await BarangayNotification.create({...data,userId:recipient.id});
   }));
 

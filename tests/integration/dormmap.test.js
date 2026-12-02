@@ -728,6 +728,15 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const confirmed = await OwnerPayment.findByPk(bill.id);
       assert.equal(confirmed.reviewStatus, 'confirmed');
       assert.equal(confirmed.reviewDate, history.today);
+      const receiptPath = `/tenant-dashboard/api/payments/${bill.id}/receipt`;
+      const receipt = await request(receiptPath, tenantCookie);
+      assert.equal(receipt.status, 200);
+      assert.match(receipt.headers.get('content-disposition'), /attachment;.*DormMap-Receipt-/);
+      const receiptHtml = await receipt.text();
+      assert.ok(receiptHtml.includes(owner.fullName));
+      assert.ok(receiptHtml.includes((await BoardingHouse.findByPk(confirmed.boardingHouseId)).name));
+      assert.ok(receiptHtml.includes(shortReference));
+      assert.equal((await request(receiptPath, unrelatedCookie)).status, 404);
       assert.equal(await BarangayNotification.count({ where: { userId: second.id, type: 'payment_confirmed' } }), 1);
       const cashInvoice = await request('/owner-dashboard/api/payments', ownerCookie, json('POST', {
         roomId: rental.roomId, amount: 100, dueDate: '2099-02-10'
@@ -1649,6 +1658,39 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       await request('/api/portal/notifications/read',secondCookie,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:notice.id})});
       assert.equal((await BarangayNotification.findByPk(notice.id)).isRead,true);
       const blocked=await request('/owner-dashboard/api/messages',ownerCookie,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({recipientId:second.id,message:'',isRead:true})});assert.equal(blocked.status,422);
+      const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5X8AAAAASUVORK5CYII=', 'base64');
+      const photo = (name, id, content = png, message = '') => {
+        const fields = new FormData();
+        fields.set(name, id);
+        fields.set('message', message);
+        fields.set('image', new Blob([content], { type: 'image/png' }), 'message.png');
+        return { method: 'POST', body: fields };
+      };
+      const adminCookie = await login(admin.email);
+      const sent = await request('/tenant-dashboard/api/messages', secondCookie, photo('ownerId', owner.id, png, '😊'));
+      assert.equal(sent.status, 201);
+      const { newMessage: attached } = await sent.json();
+      assert.equal(attached.message, '😊');
+      for (const session of [secondCookie, ownerCookie]) {
+        const image = await request(attached.attachmentUrl, session);
+        assert.equal(image.status, 200);
+        assert.match(image.headers.get('content-type'), /image\/png/);
+        assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+      }
+      assert.equal((await request(attached.attachmentUrl, adminCookie)).status, 404);
+      assert.equal((await request(attached.attachmentUrl)).status, 404);
+      assert.equal((await request('/tenant-dashboard/api/messages', secondCookie, photo('ownerId', owner.id, 'invalid'))).status, 422);
+      assert.equal((await request('/owner-dashboard/api/messages', secondCookie, photo('recipientId', owner.id))).status, 403);
+      const officialSent = await request('/admin/api/messages', adminCookie, photo('recipientId', owner.id));
+      assert.equal(officialSent.status, 201);
+      const { data: officialMessage } = await officialSent.json();
+      assert.equal(officialMessage.message, '');
+      assert.equal((await request(officialMessage.attachmentUrl, ownerCookie)).status, 200);
+      assert.equal((await request(officialMessage.attachmentUrl, secondCookie)).status, 404);
+      const adminInbox = await (await request('/admin/api/messages', adminCookie)).json();
+      assert.ok(adminInbox.contacts.some(peer => peer.id === owner.id));
+      assert.ok(adminInbox.data.some(row => row.attachmentUrl === officialMessage.attachmentUrl));
+      assert.ok(!adminInbox.data.some(row => row.attachmentUrl === attached.attachmentUrl));
       const { MaintenanceRequest } = await import('../../models/tenantModels.js');
       const repair=await MaintenanceRequest.create({tenantId:second.id,ownerId:owner.id,title:'Leaking tap',description:'Kitchen tap needs repair'});
       const repairList=await(await request('/owner-dashboard/api/maintenance',ownerCookie)).json();assert.equal(repairList.data.find(item=>item.id===repair.id).tenantName,second.fullName);

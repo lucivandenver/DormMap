@@ -1,4 +1,5 @@
 {{> head}}
+<script src="/js/portal-messaging.js?v=1"></script>
 <link rel="stylesheet" href="/css/admin-overview.css?v=2">
 <link rel="stylesheet" href="/css/report-analytics.css?v=4">
 <script src="/js/report-analytics.js?v=4"></script>
@@ -428,37 +429,7 @@
 
       <!-- PANEL 12: MESSAGING -->
       <section data-panel="messages" class="hidden">
-        <div class="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
-          <div class="rounded-2xl bg-white p-4 shadow-xs border border-slate-100">
-            <h2 class="font-bold text-slate-900 px-2 pb-3 border-b">Message History / Inbox</h2>
-            <div class="table-wrap mt-3">
-              <table>
-                <thead><tr><th>Sender ID</th><th>Subject</th><th>Message</th></tr></thead>
-                <tbody id="messageRows" data-paginate></tbody>
-              </table>
-            </div>
-          </div>
-
-          <form id="messageForm" class="rounded-2xl bg-white p-6 shadow-xs border border-slate-100">
-            <h2 class="font-bold text-slate-900">Send Direct Message to Owner</h2>
-            <p class="text-xs text-slate-500 mt-0.5">Private official communication</p>
-            <div class="mt-4 space-y-3">
-              <div>
-                <label class="block text-xs font-bold text-slate-700">Recipient Owner User ID</label>
-                <input class="field mt-1" name="recipientId" type="number" placeholder="Enter owner user ID" required>
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700">Subject</label>
-                <input class="field mt-1" name="subject" placeholder="Subject / Regarding property">
-              </div>
-              <div>
-                <label class="block text-xs font-bold text-slate-700">Message</label>
-                <textarea class="field mt-1 min-h-36" name="message" placeholder="Type message..." required></textarea>
-              </div>
-              <button class="button w-full">Send Message</button>
-            </div>
-          </form>
-        </div>
+        {{> portalInbox chatSearch="Search owner or boarding house…" chatSubject=true}}
       </section>
 
       <!-- PANEL 13: REPORTS & EXPORTS -->
@@ -1487,29 +1458,8 @@ document.getElementById('announcementForm').onsubmit = async e => {
   } catch (err) { toast(err.message, true); }
 };
 
-// 12. MESSAGES
-async function loadMessages() {
-  try {
-    let d = await req(api + '/messages');
-    document.getElementById('messageRows').innerHTML = d.data.length ? d.data.map(x => `
-      <tr>
-        <td class="text-xs">${esc(x.senderName)}</td>
-        <td class="text-xs font-bold">${esc(x.subject || '—')}</td>
-        <td class="text-xs">${esc(x.message)}</td>
-      </tr>
-    `).join('') : '<tr><td colspan="3" class="text-slate-400 text-center py-4">No messages yet.</td></tr>';
-  } catch (e) { toast(e.message, true); }
-}
-
-document.getElementById('messageForm').onsubmit = async e => {
-  e.preventDefault();
-  try {
-    await req(api + '/messages', { method: 'POST', body: JSON.stringify(Object.fromEntries(new FormData(e.target))) });
-    e.target.reset();
-    toast('Message sent to owner.');
-    loadMessages();
-  } catch (err) { toast(err.message, true); }
-};
+const inbox = DormMapMessages.inbox(document.querySelector('[data-portal-inbox]'), api + '/messages');
+function loadMessages() { return inbox.load(); }
 
 // 13. NOTIFICATIONS
 async function loadNotifications() { return window.DormMapPortal?.refresh(); }

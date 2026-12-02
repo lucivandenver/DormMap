@@ -1,0 +1,29 @@
+<div data-portal-inbox class="flex h-[min(640px,calc(100dvh-9rem))] min-h-[22rem] overflow-hidden rounded-3xl border border-slate-200 bg-white">
+  <aside data-inbox-list-pane class="flex w-full shrink-0 flex-col border-r border-slate-200 bg-slate-50/70 sm:w-[31%]">
+    <div class="border-b border-slate-200 bg-white p-3.5">
+      <h2 class="mb-2 text-sm font-black text-slate-900">Chats</h2>
+      <label class="relative block">
+        <span class="sr-only">{{chatSearch}}</span>
+        <svg class="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m16 16 4 4"/></svg>
+        <input data-inbox-search type="search" placeholder="{{chatSearch}}" class="w-full rounded-xl bg-slate-100 py-2 pl-9 pr-3 text-sm focus:ring-2 focus:ring-emerald-500">
+      </label>
+    </div>
+    <div data-inbox-list data-paginate class="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto"></div>
+  </aside>
+  <div data-inbox-chat-pane class="hidden min-w-0 flex-1 flex-col bg-white sm:flex">
+    <div class="flex min-h-14 items-center gap-2 border-b border-slate-200 bg-slate-50 px-4 py-2">
+      <button type="button" data-inbox-back aria-label="Back to chats" class="rounded-lg px-2 py-1 text-lg font-semibold text-emerald-800 sm:hidden">‹</button>
+      <div class="min-w-0">
+        <h3 data-inbox-peer class="truncate text-sm font-bold text-slate-900">Select a conversation</h3>
+        <p data-inbox-property class="truncate text-xs font-medium text-emerald-800"></p>
+      </div>
+    </div>
+    <div data-inbox-messages data-paginate data-page-last class="min-h-0 flex-1 space-y-3 overflow-auto bg-slate-50/40 p-4"></div>
+    <form data-inbox-composer class="flex flex-wrap items-center gap-1 border-t border-slate-200 bg-white p-2 sm:gap-2 sm:p-3" hidden>
+      {{#if chatSubject}}<input data-inbox-subject maxlength="255" aria-label="Subject (optional)" placeholder="Subject (optional)" class="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs">{{/if}}
+      {{> messageAttachmentControls}}
+      <input data-inbox-text maxlength="5000" aria-label="Message" placeholder="Write a message…" class="min-w-0 flex-1 rounded-xl border border-slate-200 px-2 py-2.5 text-sm focus:outline-emerald-700 sm:px-3">
+      <button type="submit" class="rounded-xl bg-emerald-950 px-3 py-2.5 text-xs font-bold text-white hover:bg-emerald-800 disabled:opacity-50">Send</button>
+    </form>
+  </div>
+</div>

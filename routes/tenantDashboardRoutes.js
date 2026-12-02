@@ -1,3 +1,4 @@
+import { messageImageUpload } from '../middleware/messageImageUpload.js';
 import { uploadDir } from '../config/storage.js';
 import express from 'express';
 import multer from 'multer';
@@ -13,6 +14,7 @@ import {
   getStayHistory,
   submitMoveOut,
   getPaymentHistory,
+  downloadTenantReceipt,
   submitPayment,
   submitAdvancePayment,
   getRentalInformation,
@@ -69,6 +71,7 @@ router.post('/api/boarding-house-rating', submitBoardingHouseRating);
 router.get('/api/stays', getStayHistory);
 router.post('/api/stays/move-out', submitMoveOut);
 router.get('/api/payments', getPaymentHistory);
+router.get('/api/payments/:id/receipt', downloadTenantReceipt);
 router.post('/api/payments/advance', paymentProof('proof'), submitAdvancePayment);
 router.post('/api/payments/:id/submit', paymentProof('proof'), submitPayment);
 router.get('/api/rental-info', getRentalInformation);
@@ -91,7 +94,7 @@ router.post('/api/maintenance', upload.single('photo'), createMaintenanceRequest
 // Messaging & Messenger Conversations
 router.get('/api/conversations', getConversations);
 router.get('/api/messages', getMessages);
-router.post('/api/messages', sendMessage);
+router.post('/api/messages', messageImageUpload, sendMessage);
 
 // Documents
 router.get('/api/documents', getDocuments);
