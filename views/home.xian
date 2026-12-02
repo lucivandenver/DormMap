@@ -458,33 +458,33 @@
 
     <section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div class="rounded-[24px] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]" style="background: linear-gradient(135deg, #023020 0%, #084d34 100%);">
-          <p class="text-sm font-semibold text-emerald-100/80">Registered Boarding Houses</p>
-          <div class="mt-3 flex items-end gap-2">
-            <span class="text-4xl font-extrabold text-white" data-live-stat="registeredHouses">—</span>
-
+        <div class="flex items-start justify-between gap-3 rounded-[24px] bg-gradient-to-br from-[#023020] to-[#084d34] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]">
+          <div>
+            <p class="text-sm font-semibold text-emerald-100/80">Registered Boarding Houses</p>
+            <span class="mt-3 block text-4xl font-extrabold" data-live-stat="registeredHouses">—</span>
           </div>
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-emerald-100" aria-hidden="true"><i data-lucide="house" class="h-5 w-5"></i></span>
         </div>
-        <div class="rounded-[24px] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]" style="background: linear-gradient(135deg, #023020 0%, #084d34 100%);">
-          <p class="text-sm font-semibold text-emerald-100/80">Available Rooms</p>
-          <div class="mt-3 flex items-end gap-2">
-            <span class="text-4xl font-extrabold text-white" data-live-stat="availableRooms">—</span>
-
+        <div class="flex items-start justify-between gap-3 rounded-[24px] bg-gradient-to-br from-[#023020] to-[#084d34] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]">
+          <div>
+            <p class="text-sm font-semibold text-emerald-100/80">User Types</p>
+            <span class="mt-3 block text-4xl font-extrabold">4</span>
           </div>
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-emerald-100" aria-hidden="true"><i data-lucide="users-round" class="h-5 w-5"></i></span>
         </div>
-        <div class="rounded-[24px] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]" style="background: linear-gradient(135deg, #023020 0%, #084d34 100%);">
-          <p class="text-sm font-semibold text-emerald-100/80">Boarding Types</p>
-          <div class="mt-3 flex items-end gap-2">
-            <span class="text-4xl font-extrabold text-white" data-live-stat="boardingTypes">—</span>
-
+        <div class="flex items-start justify-between gap-3 rounded-[24px] bg-gradient-to-br from-[#023020] to-[#084d34] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]">
+          <div>
+            <p class="text-sm font-semibold text-emerald-100/80">Boarding Types</p>
+            <span class="mt-3 block text-4xl font-extrabold" data-live-stat="boardingTypes">—</span>
           </div>
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-emerald-100" aria-hidden="true"><i data-lucide="bed-double" class="h-5 w-5"></i></span>
         </div>
-        <div class="rounded-[24px] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]" style="background: linear-gradient(135deg, #023020 0%, #084d34 100%);">
-          <p class="text-sm font-semibold text-emerald-100/80">Barangays Covered</p>
-          <div class="mt-3 flex items-end gap-2">
-            <span class="text-4xl font-extrabold text-white" data-live-stat="barangays">—</span>
-
+        <div class="flex items-start justify-between gap-3 rounded-[24px] bg-gradient-to-br from-[#023020] to-[#084d34] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]">
+          <div>
+            <p class="text-sm font-semibold text-emerald-100/80">Barangays Covered</p>
+            <span class="mt-3 block text-4xl font-extrabold" data-live-stat="barangays">—</span>
           </div>
+          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-emerald-100" aria-hidden="true"><i data-lucide="map-pin" class="h-5 w-5"></i></span>
         </div>
       </div>
     </section>
@@ -1497,7 +1497,8 @@
         if (quickFilters.priceRange.value && min > 0) params.set('min', min);
         if (Number.isFinite(max)) params.set('max', max);
       }
-      location.assign('/boarding-houses' + (params.size ? '?' + params : '') + '#listingMapSection');
+      params.set('apply', '1');
+      location.assign('/boarding-houses?' + params + '#listingMapSection');
     };
     quickQuery.addEventListener('keydown', event => {
       if (event.key === 'Enter') { event.preventDefault(); window.performQuickSearch(); }

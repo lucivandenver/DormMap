@@ -1,6 +1,7 @@
 import { dormigoModelConfigured, generateDormigoText } from "./dormigoModel.js";
 import { Barangay, EducationalInstitution } from "../models/adminModels.js";
 import { listTenantDorms } from "./dormListingService.js";
+import { dormigoPriceResults, dormigoCatalogActions, publicCatalogMap } from './dormigoListingActions.js';
 
 export const SYSTEM_KNOWLEDGE = {
   name: "Dormigo",
@@ -29,14 +30,22 @@ export function buildDormigoContext(listings, barangays, schools) {
   }));
   const houses = listings.filter(listing => listing.registrationStatus === "registered").map(listing => {
     const coordinates = listing.latitude == null || listing.longitude == null ? null : [listing.latitude, listing.longitude];
+    const listedRate = Number(listing.rentPerHead) > 0 ? Number(listing.rentPerHead)
+      : Number(listing.rentPerRoom) > 0 ? Number(listing.rentPerRoom)
+      : Number(listing.rentalPriceMin) > 0 ? Number(listing.rentalPriceMin) : null;
     return {
-      name: listing.name,
+      id: listing.id,
+      name: listing.branchNumber ? [listing.propertyName || listing.name, `Branch ${listing.branchNumber}`].join(' · ') : listing.name,
+      propertyName: listing.propertyName,
       barangay: listing.barangay || null,
       address: listing.address || null,
       contact: listing.ownerContact || null,
       nearbySchools: nearbySchoolDistances(coordinates, institutions),
+      hasPin: Boolean(coordinates?.every(Number.isFinite)),
       roomsCount: listing.roomsAvailable,
       availableSlots: listing.availableSlots,
+      listedRate,
+      listedBasis: Number(listing.rentPerHead) > 0 ? 'person' : Number(listing.rentPerRoom) > 0 ? 'room' : null,
       rooms: listing.roomInventory.map(room => ({
         type: room.roomType,
         slots: room.availableSlots,
@@ -88,22 +97,33 @@ ${JSON.stringify(dbContext)}
 
 At the end of your reply, append machine-readable metadata:
 <DORMIGO_META>
-{"suggestions":["View available rooms","Find boarding houses by price"],"actionCards":[{"title":"Interactive Map","link":"/#map","label":"View Map","icon":"map"}]}
+{"suggestions":["View available rooms","Find boarding houses by price"],"listingIds":["bh-123"],"page":"map"}
 </DORMIGO_META>
-Use only local DormMap links and include action cards only when relevant.`;
+Use actual catalog IDs only for listings you named in the answer. Omit listingIds if none are mentioned. When helpful, set page to one of map, browse, login, register, terms, or privacy. Do not write URLs into the answer.`;
 }
+
+const publicPages = {
+  map: publicCatalogMap,
+  browse: { label: 'Browse boarding houses', link: '/boarding-houses', icon: 'house' },
+  login: { label: 'Sign in', link: '/login', icon: 'log-in' },
+  register: { label: 'Sign up', link: '/register', icon: 'user-plus' },
+  terms: { label: 'DormMap terms', link: '/terms', icon: 'file-text' },
+  privacy: { label: 'DormMap data use', link: '/privacy', icon: 'shield' }
+};
 
 function parseGeminiResponse(rawText) {
   let reply = rawText || "";
   let suggestions = [];
-  let actionCards = [];
+  let listingIds = [];
+  let page;
 
   const metaMatch = reply.match(/<DORMIGO_META>([\s\S]*?)<\/DORMIGO_META>/);
   if (metaMatch) {
     try {
       const meta = JSON.parse(metaMatch[1].trim());
       suggestions = Array.isArray(meta.suggestions) ? meta.suggestions : [];
-      actionCards = Array.isArray(meta.actionCards) ? meta.actionCards : [];
+      listingIds = meta.listingIds;
+      page = meta.page;
     } catch (e) { /* parse failed, use defaults */ }
     reply = reply.replace(/<DORMIGO_META>[\s\S]*?<\/DORMIGO_META>/g, "").trim();
   }
@@ -117,7 +137,7 @@ function parseGeminiResponse(rawText) {
     ];
   }
 
-  return { reply, suggestions, actionCards };
+  return { reply, suggestions, listingIds, page };
 }
 
 function fallbackResponse(message, dbContext) {
@@ -128,13 +148,19 @@ function fallbackResponse(message, dbContext) {
   } else if (!dbContext) {
     reply = "I could not load the current DormMap records. Try again or open the interactive map.";
   } else {
+    const actionCards = dormigoCatalogActions(query, [], dbContext);
+    if (actionCards.length) return {
+      reply: 'Open the matching DormMap listings or map below to check the location and current availability.',
+      suggestions: ["Show affordable boarding houses", "Which boarding houses have available rooms?"],
+      actionCards
+    };
     const { totalHouses, totalRoomsAvailable, totalAvailableSlots } = dbContext;
     reply = `DormMap currently lists **${totalHouses} registered branches**, with **${totalRoomsAvailable} available rooms** and **${totalAvailableSlots} available slots**. Open the interactive map to check specific locations, room rates or availability.`;
   }
   return {
     reply,
     suggestions: ["Available dorms in Bongabong", "Budget boarding houses", "View interactive map"],
-    actionCards: [{ title: "Interactive Map", link: "/#map", label: "View Map", icon: "map" }]
+    actionCards: [publicCatalogMap]
   };
 }
 
@@ -147,6 +173,11 @@ export async function processDormigoChat({ message, history = [] }) {
     return fallbackResponse(message, null);
   }
 
+  const priceResults = dormigoPriceResults(message, dbContext);
+  if (priceResults) return {
+    ...priceResults,
+    suggestions: ["Find boarding houses near a school", "Show rooms under ₱2,000"]
+  };
   if (!dormigoModelConfigured()) return fallbackResponse(message, dbContext);
 
   const systemPrompt = buildSystemPrompt(dbContext);
@@ -173,7 +204,9 @@ export async function processDormigoChat({ message, history = [] }) {
       topP: 0.9
     });
 
-    const { reply, suggestions, actionCards } = parseGeminiResponse(rawText);
+    const { reply, suggestions, listingIds, page } = parseGeminiResponse(rawText);
+    const actionCards = dormigoCatalogActions(reply, listingIds, dbContext);
+    if (Object.hasOwn(publicPages, page)) actionCards.push(publicPages[page]);
     return { reply, suggestions, actionCards };
 
   } catch (err) {
