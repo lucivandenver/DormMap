@@ -107,7 +107,7 @@
           </button>
           <button data-view="map" class="nav">
             <svg width="18" height="18" class="icon-bw w-4.5 h-4.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-            <span>OpenStreetMap GIS</span>
+            <span>Maps</span>
           </button>
         </div>
       </div>
@@ -382,7 +382,7 @@
         <div class="rounded-2xl bg-white p-4 shadow-xs border border-slate-100">
           <div class="mb-3 flex flex-wrap items-center justify-between px-2 gap-2">
             <div>
-              <h2 class="font-bold text-slate-900">Barangay Boarding House OpenStreetMap GIS Map</h2>
+              <h2 class="font-bold text-slate-900">Barangay Boarding House Map</h2>
               <p class="text-xs text-slate-500">Interactive OpenStreetMap display of geolocated establishments in your jurisdiction</p>
             </div>
             <div class="flex items-center gap-3 text-xs font-medium text-slate-600">
@@ -780,7 +780,7 @@ const labels = {
   houses: 'Boarding Houses',
   permits: 'Business Permit Monitoring',
   tenants: 'Tenant Monitoring',
-  map: 'OpenStreetMap Monitoring',
+  map: 'Maps',
   announcements: 'Announcements',
   messages: 'Messaging',
   reports: 'Reports & Masterlists',
