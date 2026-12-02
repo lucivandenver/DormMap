@@ -14,6 +14,13 @@
     --dormmap-accent: #64748b;
   }
   
+  @media screen {
+    .owner-income-chart { max-width: 48rem; }
+    .owner-income-chart .analytics-chart { margin: .5rem 0 1rem; padding: .75rem; }
+    .owner-income-chart .analytics-plot svg { height: clamp(9rem, 24vw, 12rem); }
+    .owner-income-chart .analytics-report-toggle button { padding: .2rem .5rem; }
+  }
+
   /* Sidebar active button styling */
   nav#nav button.nav {
     display: flex;
@@ -100,7 +107,7 @@
 
   <!-- Header Navigation -->
   <header class="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md lg:px-6 shadow-xs">
-    <div class="flex items-center gap-3">
+    <div class="flex min-w-0 items-center gap-2 sm:gap-3">
       <button id="menuToggle" class="rounded-xl p-2 text-slate-600 hover:bg-slate-100 lg:hidden focus:outline-none transition">
         <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
@@ -112,14 +119,18 @@
         </div>
       </div>
       <span class="hidden md:inline-block text-slate-300 mx-1">|</span>
-      <div class="hidden md:flex items-center gap-2 text-xs text-slate-500">
-        <span class="font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200/60">Property Owner</span>
-        <span class="text-slate-400">/</span>
-        <span id="breadcrumbCurrent" class="font-semibold text-slate-700">Dashboard</span>
+      <div class="flex min-w-0 items-center gap-2 text-xs text-slate-500">
+        <span class="hidden shrink-0 rounded-md border border-emerald-200/60 bg-emerald-50 px-2.5 py-1 font-bold text-emerald-800 md:inline">Property Owner</span>
+        <span class="hidden text-slate-400 md:inline" aria-hidden="true">/</span>
+        <h1 id="breadcrumbCurrent" class="sr-only truncate text-sm font-semibold text-slate-700 md:not-sr-only">Dashboard</h1>
       </div>
     </div>
 
-    <div class="flex items-center gap-3">
+    <div class="flex shrink-0 items-center gap-1 sm:gap-3">
+      <button type="button" onclick="refreshCurrentView()" class="inline-flex items-center gap-1.5 rounded-lg p-2 text-xs font-semibold text-slate-700 hover:bg-slate-100" aria-label="Refresh Data" title="Refresh Data">
+        <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span class="hidden lg:inline">Refresh Data</span>
+      </button>
       <div class="relative">
         <button id="notifBtn" onclick="show('notifications')" class="relative rounded-xl p-2.5 text-slate-600 hover:bg-slate-100 transition" title="Activity">
           <svg class="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
@@ -265,21 +276,6 @@
     <div id="portalFeedback" class="hidden" role="status"></div>
     <script src="/js/document-preview.js"></script>
     <div class="mx-auto max-w-7xl">
-      <!-- Title Header -->
-      <div class="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-slate-200/80 pb-3">
-        <div>
-          <span class="text-[10px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-100/60 px-2.5 py-1 rounded-md">Property Owner Hub</span>
-          <h1 id="title" class="text-xl font-black text-slate-900 sm:text-2xl mt-1 tracking-tight">Dashboard</h1>
-          <p id="subtitle" class="text-xs font-medium text-slate-500 mt-1">Manage rooms, monitor occupancy, track payments, and verify permits.</p>
-        </div>
-        <div class="flex items-center gap-2 mt-2 sm:mt-0">
-          <button onclick="refreshCurrentView()" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-sm hover:bg-slate-50 transition">
-            <svg class="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
-            Refresh Data
-          </button>
-        </div>
-      </div>
-
       <!-- PANEL 1: OVERVIEW -->
       <section data-panel="overview" class="space-y-4">
 
@@ -1489,8 +1485,8 @@
 
   function show(viewName) {
     currentTab = viewName;
-    document.getElementById('breadcrumbCurrent').innerText = viewName.charAt(0).toUpperCase() + viewName.slice(1);
-    document.getElementById('title').innerText = viewName.charAt(0).toUpperCase() + viewName.slice(1);
+    const navButton = document.querySelector(`#nav [data-view="${viewName}"]`);
+    document.getElementById('breadcrumbCurrent').textContent = navButton?.querySelector('span')?.textContent || 'Dashboard';
     
     // Toggle active sidebar link
     document.querySelectorAll('#nav button').forEach(btn => {
@@ -4181,6 +4177,8 @@ async function loadLegacyNotifications() {
         note: ['Selected · ' + range(currentFrom, currentTo) + ' · ' + reportPeso(current),
           'Previous · ' + range(previousFrom, previousTo) + ' · ' + reportPeso(previous)] }
     ]);
+    const graph = document.createElement('div');
+    graph.className = 'owner-income-chart';
     const chart = document.createElement('div');
     const toggle = document.createElement('div');
     toggle.className = 'analytics-report-toggle';
@@ -4203,7 +4201,8 @@ async function loadLegacyNotifications() {
       toggle.append(button);
     }
     draw();
-    ownerReportOutput.prepend(cards, toggle, chart);
+    graph.append(toggle, chart);
+    ownerReportOutput.prepend(cards, graph);
   }
 
   function showReportRoomOccupants(rooms) {

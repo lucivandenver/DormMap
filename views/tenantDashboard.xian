@@ -93,7 +93,7 @@
 
   <!-- Header Navigation -->
   <header class="fixed inset-x-0 top-0 z-40 flex h-16 items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 backdrop-blur-md lg:px-6 shadow-xs">
-    <div class="flex items-center gap-3">
+    <div class="flex min-w-0 items-center gap-2 sm:gap-3">
       <button id="menuToggle" aria-label="Toggle Navigation Menu" class="rounded-xl p-2 text-slate-600 hover:bg-slate-100 lg:hidden focus:outline-none transition active:scale-95">
         <svg class="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
       </button>
@@ -104,15 +104,13 @@
           <span class="-mt-0.5 text-[10px] font-semibold uppercase leading-tight tracking-wider text-emerald-700">Tenant Portal</span>
         </div>
       </div>
-      <span class="hidden md:inline-block text-slate-300 mx-1">|</span>
-      <span class="hidden md:inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-900 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-        <span>My Rental Space</span>
-      </span>
+      <span class="hidden text-slate-300 md:inline" aria-hidden="true">|</span>
+      <h1 id="breadcrumbCurrent" class="sr-only truncate text-sm font-semibold text-slate-700 md:not-sr-only">Dashboard</h1>
     </div>
 
     <!-- Header Actions -->
-    <div class="flex items-center gap-3">
+    <div class="flex shrink-0 items-center gap-3">
+      <time id="currentDateDisplay" class="hidden whitespace-nowrap text-xs font-medium text-slate-500 xl:block"></time>
       <!-- Quick Notification Toggle -->
       <button id="quickNotifBtn" onclick="switchTab('notifications')" title="Activity" class="relative p-2 text-slate-600 hover:bg-slate-100 rounded-xl transition">
         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
@@ -253,30 +251,8 @@
     <div class="w-full max-w-[1560px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-6 space-y-6">
       
       <!-- Breadcrumb Bar -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white px-5 py-3.5 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div class="flex items-center gap-2 text-xs font-semibold text-slate-500">
-          <span class="hover:text-emerald-800 transition">Tenant Portal</span>
-          <span>/</span>
-          <span id="breadcrumbCurrent" class="text-emerald-950 font-bold capitalize">Dashboard</span>
-        </div>
-        <div class="text-xs text-slate-500 font-medium flex items-center gap-1.5" id="currentDateDisplay"></div>
-      </div>
-
       <!-- TAB 1: DASHBOARD OVERVIEW -->
       <div id="tab-dashboard" class="tab-content space-y-6">
-        <!-- Overview Banner -->
-        <div class="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-950 via-emerald-900 to-slate-900 p-6 md:p-8 text-white shadow-lg">
-          <div class="relative z-10 max-w-2xl space-y-3">
-            <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3.5 py-1 text-xs font-bold text-emerald-300 border border-emerald-500/30 backdrop-blur-md">
-              👋 Welcome back, {{userName}}
-            </span>
-            <h1 class="text-xl md:text-2xl font-black tracking-tight text-white">Your Rental Space Overview</h1>
-            <p class="text-slate-300 text-xs sm:text-sm leading-relaxed">
-              Track your room status, monthly payments, outstanding balance, maintenance concerns, and landlord announcements in real-time.
-            </p>
-          </div>
-        </div>
-
         <!-- Applications & Pending Status Hub -->
         <div id="pendingNoticeBanner" class="hidden p-6 rounded-3xl bg-gradient-to-br from-amber-50/90 to-amber-100/50 border border-amber-300/80 text-amber-950 shadow-sm animate-in fade-in duration-200 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-amber-200/80">
@@ -1264,7 +1240,7 @@
     if (targetTab) targetTab.classList.remove('hidden');
     if (targetBtn) targetBtn.classList.add('active');
 
-    document.getElementById('breadcrumbCurrent').innerText = tabId.replace('-', ' ');
+    document.getElementById('breadcrumbCurrent').textContent = targetBtn?.querySelector('span')?.textContent || 'Dashboard';
 
     if (tabId === 'dashboard') loadOverview();
     else if (tabId === 'my-room') loadRoomAndHistory();
