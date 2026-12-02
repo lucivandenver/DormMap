@@ -1,0 +1,67 @@
+#adminMain.admin-show-map { padding: 4rem 0 0; }
+.admin-show-map #adminContent { max-width: none; }
+#adminGisMap { position: relative; width: 100%; height: calc(100dvh - 4rem); min-height: 30rem; isolation: isolate; background: #e8eeeb; }
+
+.admin-map-tools, .admin-map-stats { position: absolute; z-index: 700; font: inherit; }
+.admin-map-tools {
+  inset: .75rem .75rem auto;
+  max-width: 68rem;
+  width: calc(100% - 1.5rem);
+  padding: .65rem;
+  border: 1px solid #dbe5e0;
+  border-radius: .9rem;
+  background: #fffffff5;
+  box-shadow: 0 4px 20px #0f172a1c;
+}
+.admin-map-tools summary { cursor: pointer; font-size: .85rem; font-weight: 700; color: #064e3b; }
+.admin-map-filters { margin-top: .55rem; display: grid; grid-template-columns: minmax(11rem, 2fr) repeat(3, minmax(7rem, 1fr)) auto; gap: .4rem; }
+.admin-map-filters .field, .admin-map-filters .button { min-width: 0; padding: .48rem .6rem; font-size: .78rem; }
+.admin-map-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.admin-map-actions .button[type="submit"] { background: #047857; border-color: #047857; color: #fff; }
+.admin-map-actions .button[type="submit"]:hover { background: #065f46; }
+.admin-map-legend { display: flex; flex-wrap: wrap; gap: .35rem .9rem; margin-top: .55rem; color: #334155; font-size: .72rem; }
+.admin-map-legend li { display: inline-flex; align-items: center; gap: .35rem; }
+.admin-map-dot { display: inline-block; flex: none; width: .7rem; height: .7rem; border-radius: 50%; background: var(--admin-pin, #047857); }
+#adminGisMap [data-status="approved"] { --admin-pin: #047857; }
+#adminGisMap [data-status="pending"] { --admin-pin: #d97706; }
+#adminGisMap [data-status="suspended"], #adminGisMap [data-status="unregistered"], #adminGisMap [data-status="rejected"] { --admin-pin: #b91c1c; }
+#adminGisMap [data-status="official"] { --admin-pin: #0f766e; }
+#adminGisMap .dormmap-avatar-pin[data-status] { background: var(--admin-pin, #047857); }
+#adminGisMap .dormmap-avatar-pin[data-status]::after { border-top-color: var(--admin-pin, #047857); }
+
+.admin-map-stats {
+  inset: auto 4rem 2rem;
+  max-width: 50rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .4rem;
+  margin: 0 auto;
+}
+.admin-map-stats > div { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 .45rem; align-items: center; border: 1px solid #dbe5e0; border-radius: .75rem; background: #fffffff5; padding: .4rem .55rem; box-shadow: 0 3px 12px #0f172a15; }
+.admin-map-stats span { grid-row: span 2; font-size: 1rem; }
+.admin-map-stats dt { grid-column: 2; grid-row: 2; color: #475569; font-size: .68rem; line-height: 1.15; }
+.admin-map-stats dd { grid-column: 2; grid-row: 1; color: #0f172a; font-size: 1.1rem; font-weight: 800; line-height: 1.2; }
+#adminGisMap .leaflet-bottom.leaflet-right { z-index: 710; }
+#adminGisMap .dormmap-expand-map { margin-bottom: 4.75rem; }
+
+.admin-account-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; }
+.admin-account-metrics > div { display: flex; align-items: center; gap: .6rem; background: #fff; padding: .7rem; border: 1px solid #e2e8f0; border-radius: .85rem; }
+.admin-account-icon { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border-radius: .6rem; background: #ecfdf5; color: #065f46; }
+.admin-account-icon svg { width: 1.1rem; height: 1.1rem; }
+.admin-account-label { color: #475569; font-size: .74rem; line-height: 1.2; }
+.admin-account-count { color: #0f172a; font-size: 1.15rem; font-weight: 800; }
+.admin-analytics-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+.admin-analytics-grid .analytics-chart { padding: .85rem; }
+.admin-analytics-grid .analytics-plot svg { height: 9.75rem; }
+.admin-analytics-grid .analytics-donut { width: 6.75rem; }
+.admin-analytics-grid .analytics-donut-content { gap: .55rem; }
+.admin-analytics-grid .analytics-chart li { grid-template-columns: minmax(0, 7rem) minmax(1rem, 1fr) auto; }
+@media (min-width: 640px) { .admin-analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .admin-analytics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1150px) { .admin-map-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .admin-map-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-map-filters input, .admin-map-actions { grid-column: 1 / -1; }
+  .admin-map-stats { inset-inline: 3.25rem .7rem; grid-template-columns: repeat(2, minmax(0, 1fr)); bottom: 3.5rem; }
+  #adminGisMap .dormmap-expand-map { margin-bottom: 9.75rem; }
+}

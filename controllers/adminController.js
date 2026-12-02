@@ -6,14 +6,14 @@ import { approvedBarangayOfficials, requestTargetNames } from '../services/dataR
 import { activityPage } from '../services/logPagination.js';
 import { auditBarangays } from '../services/auditBarangays.js';
 import { nextPeriod, periodStart, reportDay } from '../services/reportCalendar.js';
-import { listRegistrationAnalytics, registrationFilters } from '../services/adminRegistrationAnalytics.js';
+import { listRegistrationAnalytics, registrationFilters, registrationSummary } from '../services/adminRegistrationAnalytics.js';
 import { streamDatabaseBackup } from '../services/databaseBackupService.js';
 import { getQrPhConfiguration } from '../services/paymongoService.js';
 import { branchNumbers, orderBranches, tenantBranchAssignments } from '../services/propertyBranchesService.js';
 import { dormigoQuestionsKey, getDormigoQuestions, validateDormigoQuestions } from '../services/dormigoQuestionsService.js';
 import bcrypt from 'bcrypt';
 import { awaitingBploOwnerStatuses, submittedOwnerWhere } from '../services/registrationPolicy.js';
-import { municipalInventory } from '../services/inventorySummaryService.js';
+import { municipalInventory, ownerRoomCounts } from '../services/inventorySummaryService.js';
 import { setPublicMapStatus } from '../services/publicMapStatusService.js';
 import { publicDormListings } from '../services/landingService.js';
 import { broadcastEvent } from '../services/websocketService.js';
@@ -26,7 +26,7 @@ import {
   Announcement, BarangayNotification, BploDataRequest, BploDataSubmission, 
   BploPermitRenewal, BploSystemSetting 
 } from '../models/adminModels.js';
-import { BoardingHouse, OwnerNotification } from '../models/ownerModels.js';
+import { BoardingHouse, OwnerNotification, OwnerRoom } from '../models/ownerModels.js';
 import fs from 'fs';
 import path from 'path';
 import { buildConsolidatedMasterlistWorkbook, buildBarangayMasterlistWorkbook } from '../services/excelService.js';
@@ -93,14 +93,14 @@ export const overview = async (req, res, next) => {
     start.setUTCMonth(start.getUTCMonth() - 5);
     const startDay = start.toISOString().slice(0, 10);
     const monthKey = fn('DATE_FORMAT', fn('ADDTIME', col('createdAt'), '08:00:00'), '%Y-%m');
-    const [registrationCounts, submissionStats, permitStatus, activity] = await Promise.all([User.findAll({
+    const [registrationCounts, submissionStats, permitStatus, activity, registrations] = await Promise.all([User.findAll({
       attributes: [[monthKey, 'month'], [fn('COUNT', col('id')), 'count']],
       where: { createdAt: { [Op.gte]: new Date(startDay + 'T00:00:00+08:00') } },
       group: [monthKey], raw: true
     }),
     BploDataSubmission.findAll({ attributes: ['status', [fn('COUNT', col('id')), 'count']], group: ['status'], raw: true }),
     BusinessPermit.findAll({ attributes: ['status', [fn('COUNT', col('id')), 'count']], group: ['status'], raw: true }),
-    auditBarangays(recentActivity)]);
+    auditBarangays(recentActivity), registrationSummary(registrationFilters({}))]);
     const counts = new Map(registrationCounts.map(row => [row.month, Number(row.count)]));
     const monthly = [];
     for (let date = startDay; date <= reportMonth; date = nextPeriod(date, 'month')) {
@@ -120,7 +120,7 @@ export const overview = async (req, res, next) => {
         permitStatus,
         submissionStats
       },
-      recentActivity: activity,
+      registrations, recentActivity: activity,
     });
   } catch (error) { next(error); }
 };
@@ -958,6 +958,56 @@ export const listOwnerTenantAssignments = async (req, res, next) => {
   } catch (error) { next(error); }
 };
 
+async function adminOwnerProperties(owners, includeRooms = false) {
+  const where = { ownerId: { [Op.in]: owners.map(owner => owner.id) } };
+  const [houses, rooms] = await Promise.all([
+    BoardingHouse.findAll({ where, attributes: ['id', 'ownerId', 'name', 'address', 'barangay', 'isPrimary', 'approvalStatus',
+      'picture', 'latitude', 'longitude', 'mapPin', 'rentPerRoom', 'rentPerHead', 'floorCount', 'declaredRooms'], raw: true }),
+    OwnerRoom.findAll({ where, attributes: ['id', 'ownerId', 'boardingHouseId', 'status', 'availableSlots',
+      ...(includeRooms ? ['roomNumber', 'floor', 'roomType', 'rentalBasis', 'rentalPrice', 'capacity', 'bedCount', 'genderPref'] : [])],
+      order: [['id', 'ASC']], raw: true })
+  ]);
+  return new Map(owners.map(owner => {
+    const branches = orderBranches(houses.filter(house => house.ownerId === owner.id));
+    const numbers = branchNumbers(branches);
+    const ownedRooms = rooms.filter(room => room.ownerId === owner.id);
+    const properties = branches.length ? branches : owner.boardingHouseName ? [null] : [];
+    return [owner.id, properties.map((house, index) => {
+      const main = index === 0;
+      const propertyRooms = ownedRooms.filter(room => !house || room.boardingHouseId === house.id || (main && room.boardingHouseId == null));
+      const counts = ownerRoomCounts(propertyRooms);
+      const coordinates = boardingHouseCoordinates(house);
+      const location = main && coordinates.latitude === null ? boardingHouseCoordinates({
+        latitude: owner.boardingHouseLatitude, longitude: owner.boardingHouseLongitude, mapPin: owner.mapPin
+      }) : coordinates;
+      return {
+        id: house?.id ?? null, number: numbers.get(house?.id) ?? 1,
+        name: house?.name || owner.boardingHouseName, address: house?.address || (main ? owner.boardingHouseAddress : null),
+        barangay: house?.barangay || owner.barangay, picture: house?.picture || (main ? owner.boardingHousePicture : null),
+        approvalStatus: house?.approvalStatus ?? null, ...location,
+        floorCount: house?.floorCount ?? null, declaredRooms: house?.declaredRooms ?? null,
+        totalRooms: counts.totalRooms || house?.declaredRooms || 0, roomsAvailable: counts.availableRooms,
+        ...(includeRooms && { rooms: propertyRooms, rentPerRoom: house?.rentPerRoom ?? (main ? owner.rentPerRoom : null),
+          rentPerHead: house?.rentPerHead ?? (main ? owner.rentPerHead : null) })
+      };
+    })];
+  }));
+}
+
+export const ownerApplicationDetails = async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid owner.' });
+    const owner = await User.findOne({ where: { id, accountType: 'boarding_house_owner', isArchived: false },
+      attributes: ['id', 'fullName', 'email', 'contactNumber', 'boardingHouseName', 'boardingHouseAddress', 'barangay',
+        'boardingHouseLatitude', 'boardingHouseLongitude', 'mapPin', 'boardingHousePicture', 'rentPerRoom', 'rentPerHead',
+        'supportingDocuments', 'validIdPicture', 'businessPermit', 'barangayClearance', 'rentalPermit', 'proofOfOwnership'], raw: true });
+    if (!owner) return res.status(404).json({ error: 'Owner application not found.' });
+    const branches = (await adminOwnerProperties([owner], true)).get(id);
+    res.json({ data: { ...owner, branches } });
+  } catch (error) { next(error); }
+};
+
 export const reviewOwner = async (req, res, next) => {
   try {
     const owner = await User.findOne({ where: { id: req.params.id, ...submittedOwnerWhere } });
@@ -1059,8 +1109,6 @@ export const adminMapData = async (req, res, next) => {
         where: {
           accountType: 'boarding_house_owner',
           isArchived: false,
-          isSuspended: false,
-          [Op.or]: [{ publicMapUnregistered: false }, { publicMapPublished: true }],
         },
         attributes: [
           'id', 'fullName', 'email', 'contactNumber', 'barangay',
@@ -1088,31 +1136,20 @@ export const adminMapData = async (req, res, next) => {
       })
     ]);
 
-    const branchesByOwner = new Map();
-    if (rawOwners.length) {
-      const branches = await BoardingHouse.findAll({
-        where: { ownerId: { [Op.in]: rawOwners.map(owner => owner.id) }, isPrimary: false },
-        attributes: ['id', 'ownerId', 'name', 'address', 'barangay', 'latitude', 'longitude', 'mapPin', 'approvalStatus'],
-        raw: true,
-        order: [['id', 'ASC']]
-      });
-      for (const { ownerId, ...branch } of branches) {
-        const coordinates = boardingHouseCoordinates(branch);
-        if (!branchesByOwner.has(ownerId)) branchesByOwner.set(ownerId, []);
-        branchesByOwner.get(ownerId).push({ ...branch, ...coordinates });
-      }
-    }
-
-    const owners = rawOwners.map(o => {
-      const plain = o.get({ plain: true });
-      const coords = resolveCoordinates(plain, 1);
-      return {
-        ...plain,
-        branches: (branchesByOwner.get(plain.id) || []).filter(branch => !plain.publicMapUnregistered || branch.barangay === plain.barangay),
-        lat: coords.lat,
-        lng: coords.lng,
+    const properties = await adminOwnerProperties(rawOwners);
+    const owners = rawOwners.flatMap(owner => {
+      const [primary, ...branches] = properties.get(owner.id);
+      if (!primary) return [];
+      const plain = owner.get({ plain: true });
+      const coords = primary.latitude === null ? resolveCoordinates({ ...plain, barangay: primary.barangay }, 1)
+        : { lat: primary.latitude, lng: primary.longitude };
+      return [{
+        ...plain, ...coords,
+        branchId: primary.id, branchNumber: primary.number, branchStatus: primary.approvalStatus,
+        boardingHouseName: primary.name, boardingHouseAddress: primary.address, boardingHousePicture: primary.picture,
+        barangay: primary.barangay, branches, totalRooms: primary.totalRooms, roomsAvailable: primary.roomsAvailable,
         type: 'owner'
-      };
+      }];
     });
 
     const officials = rawOfficials.map(f => {
@@ -1137,7 +1174,7 @@ export const adminMapData = async (req, res, next) => {
         barangays: barangaysList.map(b => b.name),
         allBarangays,
         center: { lat: 12.7563, lng: 121.4920 },
-        totalHouses: owners.length,
+        totalHouses: owners.reduce((count, owner) => count + 1 + owner.branches.filter(branch => branch.latitude !== null).length, 0),
         totalOfficials: officials.length,
       }
     });

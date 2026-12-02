@@ -532,7 +532,14 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const publicPins = await (await request('/api/boarding-houses')).json();
       assert.ok(!publicPins.some(item => item.ownerId === owner.id));
       const adminPins = await (await request('/admin/api/map-data', adminCookie)).json();
-      assert.ok(!adminPins.data.owners.some(item => item.id === owner.id));
+      const privatePin = adminPins.data.owners.find(item => item.id === owner.id);
+      assert.equal(privatePin.publicMapUnregistered, true);
+      assert.equal(privatePin.publicMapPublished, false);
+      await owner.update({ isSuspended: true });
+      try {
+        const suspendedPins = await (await request('/admin/api/map-data', adminCookie)).json();
+        assert.equal(suspendedPins.data.owners.find(item => item.id === owner.id).isSuspended, true);
+      } finally { await owner.update({ isSuspended: false }); }
       const barangayPins = await (await request('/barangay-dashboard/api/map-houses', officialCookie)).json();
       assert.ok(!barangayPins.data.some(item => item.id === `bh-${house.id}` || item.id === `owner-${owner.id}`));
       assert.equal((await request(`/admin/api/owners/${owner.id}/map-status`, adminCookie, patch('registered'))).status, 200);
@@ -1194,6 +1201,15 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const branchPin = municipalPins.data.owners.find(record => record.id === owner.id).branches.find(record => record.id === branch.id);
       assert.equal(branchPin.approvalStatus, 'approved');
       assert.equal(Number(branchPin.latitude), 12.773);
+      assert.equal(branchPin.totalRooms, 1);
+      assert.equal(branchPin.roomsAvailable, 1);
+      const detailPath = `/admin/api/owners/${owner.id}/details`;
+      assert.equal((await request(detailPath, localCookie)).status, 403);
+      const details = (await (await request(detailPath, adminCookie)).json()).data;
+      const reviewedBranch = details.branches.find(item => item.id === branch.id);
+      assert.deepEqual(reviewedBranch.rooms.map(item => [item.id, Number(item.rentalPrice), item.rentalBasis]), [[branchRoom.id, 1600, 'bed']]);
+      assert.equal(reviewedBranch.barangay, 'Labasan');
+      assert.ok(details.branches.every(item => item.id === branch.id || item.rooms.every(room => room.id !== branchRoom.id)));
 
       const adminAudit = await (await request('/admin/api/audit-logs?page=1', adminCookie)).json();
       assert.equal(adminAudit.data.length, 5);
@@ -1514,6 +1530,18 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         assert.equal(result.trend.reduce((sum, entry) => sum + entry.count, 0), 1);
       }
       assert.equal((await request(endpoint + '?period=day&date=2026-02-30', adminCookie)).status, 422);
+      const range = new URLSearchParams({ from: today, to: today, role: 'tenant', search: email });
+      const exactDay = await (await request(endpoint + '?' + range, adminCookie)).json();
+      assert.equal(exactDay.accounts[0].email, email);
+      const { shiftReportDay } = await import('../../services/reportCalendar.js');
+      range.set('to', shiftReportDay(today, -1));
+      assert.equal((await request(endpoint + '?' + range, adminCookie)).status, 422);
+      range.delete('from');
+      const beforeRegistration = await (await request(endpoint + '?' + range, adminCookie)).json();
+      assert.equal(beforeRegistration.total, 0);
+      const adminOverview = await (await request('/admin/api/overview', adminCookie)).json();
+      assert.ok(adminOverview.registrations.byRole.tenant >= 1);
+      assert.ok(adminOverview.registrations.total >= adminOverview.registrations.byRole.tenant);
       await admin.update({ isSuspended: true });
       try { assert.equal((await request(endpoint, adminCookie)).status, 403); }
       finally { await admin.update({ isSuspended: false }); }
