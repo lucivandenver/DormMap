@@ -1,5 +1,5 @@
 {{> head }}
-<script src="/js/landing-search.js?v=2"></script>
+<script src="/js/landing-search.js?v=3"></script>
 <script src="/js/featured-listings-carousel.js?v=2"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -342,21 +342,18 @@
             <p class="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Quick Search</p>
             <h2 class="font-display mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Find a verified boarding house fast</h2>
           </div>
-          <button type="button" id="useLocationButton" class="inline-flex items-center justify-center gap-2 rounded-full border border-emerald-950/10 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[var(--dormmap-primary)] hover:text-[var(--dormmap-primary)]">
-            <i data-lucide="locate-fixed" class="h-4 w-4"></i>
-            Use My Current Location
-          </button>
+
         </div>
 
         <p id="quickSearchStatus" role="status" class="mt-4 rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900" hidden></p>
         <div class="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-6">
           <label class="xl:col-span-2">
-            <span class="mb-2 block text-sm font-semibold text-slate-700">Search Boarding House or School</span>
-            <input type="text" id="quickSearchQuery" placeholder="Boarding house, nearby place, owner, or street..." class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10">
+            <span class="mb-2 block text-sm font-semibold text-slate-700">Name, owner, or address</span>
+            <input type="search" id="quickSearchQuery" placeholder="Boarding house, nearby place, owner, or street..." class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
           </label>
           <label>
             <span class="mb-2 block text-sm font-semibold text-slate-700">Barangay (Bongabong)</span>
-            <select id="quickBarangaySelect" class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10">
+            <select id="quickBarangaySelect" class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
               <option value="">Select Barangay</option>
               <option>Anilao</option>
               <option>Aplaya</option>
@@ -402,7 +399,7 @@
           </label>
           <label>
             <span id="quickNearbyPlaceLabel" class="mb-2 block text-sm font-semibold text-slate-700">Nearby place</span>
-            <select id="quickInstitutionSelect" aria-labelledby="quickNearbyPlaceLabel" class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10">
+            <select id="quickInstitutionSelect" aria-labelledby="quickNearbyPlaceLabel" class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
               <option value="">Select a place</option>
               <option value="Mindoro State University">Mindoro State University (MinSU)</option>
               <option value="Bongabong National High School">Bongabong National High School</option>
@@ -419,7 +416,7 @@
           </label>
           <label>
             <span class="mb-2 block text-sm font-semibold text-slate-700">Price Range</span>
-            <select id="quickPriceSelect" class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10">
+            <select id="quickPriceSelect" class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
               <option value="">Any price</option>
               <option value="under_1000">Below ₱1,000</option>
               <option value="1000_2000">₱1,000 - ₱2,000</option>
@@ -431,7 +428,7 @@
           </label>
           <label>
             <span class="mb-2 block text-sm font-semibold text-slate-700">Boarding Type</span>
-            <select id="quickTypeSelect" class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10">
+            <select id="quickTypeSelect" class="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-sm outline-none transition focus:border-[var(--dormmap-primary)] focus:ring-4 focus:ring-emerald-950/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
               <option value="">Any type</option>
               <option value="Bedspace">Bedspace</option>
               <option value="Solo Room">Solo Room</option>
@@ -450,7 +447,7 @@
         </div>
 
         <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <p class="text-sm text-slate-500">Search by nearby place or barangay, or filter by price and boarding type across Bongabong.</p>
+          <p class="text-sm text-slate-500">Enter a search term or choose filters, then view matching listings on the map.</p>
           <button type="button" id="quickSearchBtn" onclick="performQuickSearch()" class="inline-flex items-center justify-center gap-2 rounded-full px-6 py-3.5 text-sm font-semibold text-white shadow-lg transition hover:opacity-95 cursor-pointer active:scale-95" style="background: var(--dormmap-primary);">
             <i data-lucide="search" class="h-4 w-4"></i>
             Search Now
@@ -469,16 +466,16 @@
           </div>
         </div>
         <div class="rounded-[24px] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]" style="background: linear-gradient(135deg, #023020 0%, #084d34 100%);">
-          <p class="text-sm font-semibold text-emerald-100/80">Active Tenants</p>
+          <p class="text-sm font-semibold text-emerald-100/80">Available Rooms</p>
           <div class="mt-3 flex items-end gap-2">
-            <span class="text-4xl font-extrabold text-white" data-live-stat="activeTenants">—</span>
+            <span class="text-4xl font-extrabold text-white" data-live-stat="availableRooms">—</span>
 
           </div>
         </div>
         <div class="rounded-[24px] p-6 text-white shadow-[0_18px_50px_rgba(2,48,32,0.22)]" style="background: linear-gradient(135deg, #023020 0%, #084d34 100%);">
-          <p class="text-sm font-semibold text-emerald-100/80">Nearby Places</p>
+          <p class="text-sm font-semibold text-emerald-100/80">Boarding Types</p>
           <div class="mt-3 flex items-end gap-2">
-            <span class="text-4xl font-extrabold text-white" data-live-stat="institutions">—</span>
+            <span class="text-4xl font-extrabold text-white" data-live-stat="boardingTypes">—</span>
 
           </div>
         </div>
@@ -493,13 +490,17 @@
     </section>
 
     <section id="map" class="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div class="flex items-end justify-between gap-4">
+      <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p class="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Interactive OpenStreetMap Preview</p>
           <h2 class="font-display mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Explore boarding houses near you</h2>
         </div>
-        <div class="hidden sm:flex items-center gap-2">
-          <button type="button" id="resetMapFilterBtn" onclick="resetMapAndFilters()" class="rounded-full border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-emerald-300 inline-flex items-center gap-1.5 active:scale-95 cursor-pointer">
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" id="useLocationButton" class="inline-flex items-center justify-center gap-2 rounded-full border border-emerald-950/10 bg-white px-5 py-3 text-sm font-semibold text-slate-700 transition hover:border-[var(--dormmap-primary)] hover:text-[var(--dormmap-primary)]">
+            <i data-lucide="locate-fixed" class="h-4 w-4"></i>
+            Use My Current Location
+          </button>
+          <button type="button" id="resetMapFilterBtn" onclick="resetBrowseMap()" class="rounded-full border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 shadow-xs transition hover:bg-slate-50 hover:border-emerald-300 inline-flex items-center gap-1.5 active:scale-95 cursor-pointer">
             <svg class="w-3.5 h-3.5 text-emerald-800 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
             Refresh Map
           </button>
@@ -1271,7 +1272,6 @@
 
     const boardingHouseList = document.getElementById('boardingHouseList');
     const listingCount = document.getElementById('listingCount');
-    window.institutionMarker = null;
 
     // Dictionary of acronyms, short names, and aliases in Bongabong
     const BONGABONG_ALIASES = {
@@ -1300,12 +1300,6 @@
       'zone 4': 'Zone IV'
     };
 
-    const nearbyPlaceLocations = Object.create(null);
-    let activeCriteria = null;
-    let activePlace = null;
-    let searchVersion = 0;
-    let searchScope = '';
-    let searchWarning = '';
     const municipalityBounds = [[12.48, 121.05], [12.91, 121.58]];
     const searchStatus = document.getElementById('quickSearchStatus');
     function setSearchStatus(message = '') {
@@ -1426,9 +1420,8 @@
 
     function fitLandingPins() {
       const points = window.landingMapMarkers.map(marker => marker.getLatLng());
-      if (activePlace) points.unshift([Number(activePlace.latitude), Number(activePlace.longitude)]);
       if (points.length) map.fitBounds(points, {
-        padding: [44, 52], maxZoom: activePlace ? 15 : 16, animate: false
+        padding: [44, 52], maxZoom: 16, animate: false
       });
     }
 
@@ -1460,111 +1453,61 @@
         window.landingMapMarkers.push(marker);
       });
       if (preservePopup && openListingId) window.landingMapMarkers.find(marker => marker.options.listingId === openListingId)?.openPopup();
-      if (!hadPins && !activeCriteria) fitLandingPins();
+      if (!hadPins) fitLandingPins();
     };
 
-    async function resolvePlace(name, kind) {
-      const local = kind === 'institution' && nearbyPlaceLocations[name.toLowerCase()];
-      if (local) return local;
-      const response = await fetch('/api/map-place?' + new URLSearchParams({ name, kind }), { cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok || !DormMapSearch.hasCoordinates(data)) throw new Error(data.error || 'Location unavailable.');
-      return data;
+    const quickQuery = document.getElementById('quickSearchQuery');
+    const quickFilters = {
+      barangay: document.getElementById('quickBarangaySelect'),
+      place: document.getElementById('quickInstitutionSelect'),
+      priceRange: document.getElementById('quickPriceSelect'),
+      type: document.getElementById('quickTypeSelect')
+    };
+    function syncQuickSearchMode() {
+      const typing = Boolean(quickQuery.value.trim());
+      const filters = Object.values(quickFilters);
+      const usingFilters = filters.some(control => control.value || control === document.activeElement);
+      for (const control of filters) control.disabled = typing;
+      quickQuery.disabled = !typing && usingFilters;
     }
-
-    function displaySearch(focusMap = true) {
-      const houses = DormMapSearch.filter(window.allBoardingHousesCache || [], activeCriteria || {});
-      if (focusMap) selectedListingId = null;
-      renderBoardingHouseMarkers(houses, !focusMap);
-      if (selectedListingId === null) renderSearchResults(houses);
-      if (!focusMap || !map) return houses;
-      map.stop();
-      window.institutionMarker?.remove();
-      window.institutionMarker = null;
-      if (activePlace) {
-        window.institutionMarker = L.marker([activePlace.latitude, activePlace.longitude])
-          .addTo(map).bindPopup(escapeHtml(activePlace.name));
-      }
-      if (activePlace || window.landingMapMarkers.length) fitLandingPins();
-      else map.fitBounds(municipalityBounds, { padding: [20, 20], animate: false });
-      window.institutionMarker?.openPopup();
-      return houses;
+    quickQuery.addEventListener('input', syncQuickSearchMode);
+    for (const control of Object.values(quickFilters)) {
+      control.addEventListener('change', syncQuickSearchMode);
+      control.addEventListener('focus', syncQuickSearchMode);
+      control.addEventListener('blur', () => queueMicrotask(syncQuickSearchMode));
     }
-
-    window.performQuickSearch = async function() {
-      const version = ++searchVersion;
-      let query = document.getElementById('quickSearchQuery').value.trim();
-      const barangaySelect = document.getElementById('quickBarangaySelect');
-      const institutionSelect = document.getElementById('quickInstitutionSelect');
+    syncQuickSearchMode();
+    window.performQuickSearch = function() {
+      const params = new URLSearchParams();
+      const query = quickQuery.value.trim();
       const findOption = (select, name) => Array.from(select.options)
         .find(option => option.value && option.value.toLowerCase() === name.toLowerCase())?.value;
-      const alias = BONGABONG_ALIASES[query.toLowerCase()] || query;
-      const typedInstitution = findOption(institutionSelect, alias);
-      const typedBarangay = findOption(barangaySelect, alias);
-      const institution = institutionSelect.value || typedInstitution;
-      const barangay = barangaySelect.value || typedBarangay;
-      if (typedInstitution || typedBarangay) query = '';
-      const criteria = {
-        query, barangay, type: document.getElementById('quickTypeSelect').value,
-        priceRange: document.getElementById('quickPriceSelect').value, radius: 3,
-        placeKind: institution ? 'institution' : 'barangay'
-      };
-
-      setSearchStatus('Searching places and live listings…');
-      let warning = '';
-      try {
-        if (institution || barangay) criteria.place = await resolvePlace(institution || barangay, criteria.placeKind);
-      } catch (error) {
-        warning = error.message;
-        criteria.unavailable = Boolean(institution);
+      if (query && !quickQuery.disabled) {
+        const alias = BONGABONG_ALIASES[query.toLowerCase()] || query;
+        const place = findOption(quickFilters.place, alias);
+        const barangay = findOption(quickFilters.barangay, alias);
+        if (place) params.set('place', place);
+        else if (barangay) params.set('barangay', barangay);
+        else params.set('q', query);
+      } else {
+        for (const key of ['barangay', 'place', 'type']) {
+          if (quickFilters[key].value) params.set(key, quickFilters[key].value);
+        }
+        const [min, max] = DormMapSearch.priceBounds(quickFilters.priceRange.value);
+        if (quickFilters.priceRange.value && min > 0) params.set('min', min);
+        if (Number.isFinite(max)) params.set('max', max);
       }
-      if (version !== searchVersion) return;
-      activeCriteria = criteria;
-      activePlace = criteria.place || null;
-      searchScope = institution ? ' within 3 km of ' + institution
-        : barangay ? (activePlace ? ' in or within 3 km of ' : ' in ') + barangay : ' across Bongabong';
-      searchWarning = warning;
-      const houses = displaySearch();
-      setSearchStatus(`${houses.length} matching listing(s)${searchScope}. ${searchWarning}`);
-      document.getElementById('map')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      location.assign('/boarding-houses' + (params.size ? '?' + params : '') + '#listingMapSection');
     };
-
-    // Refresh Map & Filters: Auto center to user's current GPS location & reset listings panel
-    window.resetMapAndFilters = function() {
-      ++searchVersion; activeCriteria = null; activePlace = null;
-      clearSelectedListing();
-      setSearchStatus();
-      const qInput = document.getElementById('quickSearchQuery');
-      const bSelect = document.getElementById('quickBarangaySelect');
-      const iSelect = document.getElementById('quickInstitutionSelect');
-      const pSelect = document.getElementById('quickPriceSelect');
-      const tSelect = document.getElementById('quickTypeSelect');
-
-      if (qInput) qInput.value = '';
-      if (bSelect) bSelect.value = '';
-      if (iSelect) iSelect.value = '';
-      if (pSelect) pSelect.value = '';
-      if (tSelect) tSelect.value = '';
-
-      if (window.institutionMarker) {
-        map.removeLayer(window.institutionMarker);
-        window.institutionMarker = null;
-      }
-
-      map?.fitBounds(municipalityBounds);
-
-      // 2. Restore all pins on map and default empty state in live listings panel
-      if (window.allBoardingHousesCache) {
-        renderBoardingHouseMarkers(window.allBoardingHousesCache);
-      }
-    };
-
-    document.getElementById('quickSearchQuery')?.addEventListener('keydown', event => {
+    quickQuery.addEventListener('keydown', event => {
       if (event.key === 'Enter') { event.preventDefault(); window.performQuickSearch(); }
     });
-    for (const id of ['quickInstitutionSelect', 'quickBarangaySelect', 'quickPriceSelect', 'quickTypeSelect']) {
-      document.getElementById(id)?.addEventListener('change', () => window.performQuickSearch());
-    }
+
+    window.resetBrowseMap = function() {
+      clearSelectedListing();
+      map?.fitBounds(municipalityBounds);
+      if (window.allBoardingHousesCache) renderBoardingHouseMarkers(window.allBoardingHousesCache, false);
+    };
 
     fetch('/api/institutions').then(response => response.json()).then(institutions => {
       if (!Array.isArray(institutions)) return;
@@ -1574,9 +1517,7 @@
         if (![...select.options].some(option => option.value.toLowerCase() === institution.name.toLowerCase())) {
           select.add(new Option(institution.name, institution.name));
         }
-        if (DormMapSearch.hasCoordinates(institution)) {
-          nearbyPlaceLocations[institution.name.toLowerCase()] = { name: institution.name, latitude: Number(institution.latitude), longitude: Number(institution.longitude) };
-        }
+
       }
     }).catch(() => {});
 
@@ -1596,14 +1537,9 @@
           element.textContent = Number(data.stats[key]).toLocaleString();
         }
         renderTopVerifiedListings(data.listings, data.featuredListingIds);
-        if (activeCriteria) {
-          const matches = displaySearch(firstSnapshot);
-          setSearchStatus(`${matches.length} matching listing(s)${searchScope}. ${searchWarning}`);
-        } else {
-          if (map) renderBoardingHouseMarkers(data.listings);
-          else renderSearchResults(data.listings);
-          setSearchStatus();
-        }
+        if (map) renderBoardingHouseMarkers(data.listings);
+        else renderSearchResults(data.listings);
+        setSearchStatus();
         const params = new URLSearchParams(window.location.search);
         const requestedListing = params.get('listing');
         if (firstSnapshot && params.has('pin')) {

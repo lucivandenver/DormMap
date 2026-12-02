@@ -56,8 +56,11 @@ export async function landingSnapshot() {
   const ph = new Date(now.getTime() + 8 * 3600000);
   const start = Date.UTC(ph.getUTCFullYear(), ph.getUTCMonth(), 1) - 8 * 3600000;
   return { listings, featuredListingIds, stats: {
-    registeredHouses: listings.filter(item => item.registrationStatus === 'registered').length,
-    newHousesThisMonth: listings.filter(item => item.registrationStatus === 'registered' && new Date(item.createdAt).getTime() >= start).length,
+    registeredHouses: registered.length,
+    newHousesThisMonth: registered.filter(item => new Date(item.createdAt).getTime() >= start).length,
+    availableRooms: registered.reduce((sum, item) => sum + Number(item.roomsAvailable || 0), 0),
+    boardingTypes: new Set(registered.flatMap(item => [item.propertyType, ...item.roomTypes])
+      .map(type => String(type || '').trim().toLowerCase()).filter(Boolean)).size,
     activeTenants: Number(activeTenants || 0), institutions,
     barangays: new Set(officials.map(user => user.barangay).filter(Boolean)).size,
   }, updatedAt: now.toISOString() };

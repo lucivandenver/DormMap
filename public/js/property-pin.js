@@ -34,6 +34,14 @@
     return circle;
   }
 
+  window.dormMapAdministrativeStatus = property => {
+    if (property.isSuspended || property.applicationStatus === 'suspended' || property.branchStatus === 'suspended') return 'suspended';
+    if (property.publicMapUnregistered) return 'unregistered';
+    if (property.applicationStatus === 'rejected' || property.branchStatus === 'rejected') return 'rejected';
+    return ['approved', 'approved_barangay'].includes(property.applicationStatus) &&
+      (!property.branchStatus || property.branchStatus === 'approved') ? 'approved' : 'pending';
+  };
+
   window.dormMapPropertyPin = (leaflet, unregistered = false, house) => {
     if (house) {
       const pin = document.createElement('span');
