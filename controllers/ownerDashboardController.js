@@ -1,3 +1,4 @@
+import { forwardPermitRenewal, notifyBplo, openRenewalStatuses } from '../services/permitRenewalService.js';
 import { listingRentUpdates } from '../services/listingRentRates.js';
 import { chatContacts, chatContent, conversationPair, createChatMessage } from '../services/chatMessages.js';
 import { paidCorrectionTarget } from '../services/paidPaymentCorrection.js';
@@ -6,7 +7,7 @@ import { approvedReservations, ownerPaymentCounts } from '../services/ownerIncom
 import { currentOwnerRoomWhere, currentOwnerTenancyWhere, ownerRoomCounts } from '../services/inventorySummaryService.js';
 import { activityPage } from '../services/logPagination.js';
 import { groupIncome, incomeAnalytics, incomeEntries } from '../services/incomeReport.js';
-import { isReportDay } from '../services/reportCalendar.js';
+import { isReportDay, reportDay } from '../services/reportCalendar.js';
 import { capsRentPaymentAtBalance, positivePaymentAmount, rentBillTotal, rentBillRemaining, rentBillOutstanding, rentBillPaid, rentInstallment } from '../services/paymentAmounts.js';
 import { PAYMENT_QR_FIELDS, ownerPaymentConfig, ownerPaymentQr, usesPaymentQr, validatePaymentMethods } from '../services/ownerPaymentConfig.js';
 import { assertCurrentSubmission, assertNoOnlineCheckout, assertReferenceAvailable, manilaToday, notifyPaymentReview, paymentNotes, prepareManualConfirmation, validatePaidDate } from '../services/manualPaymentService.js';
@@ -1219,107 +1220,62 @@ export const getActivityLogs = async (req, res, next) => {
 export const getPermit = async (req, res, next) => {
   try {
     const ownerId = oid(req);
-    let permit = await BusinessPermit.findOne({ where: { ownerId }, order: [['createdAt', 'DESC']] });
-    const pendingRenewal = await BploPermitRenewal.findOne({
-      where: {
-        ownerId,
-        status: { [Op.in]: ['pending_barangay', 'barangay_approved', 'forwarded_to_bplo'] }
-      },
-      order: [['createdAt', 'DESC']]
-    });
+    const order = [['createdAt', 'DESC'], ['id', 'DESC']];
+    const [permit, latest, pendingRenewal] = await Promise.all([
+      BusinessPermit.findOne({ where: { ownerId }, order }),
+      BploPermitRenewal.findOne({ where: { ownerId }, order }),
+      BploPermitRenewal.findOne({ where: { ownerId, status: { [Op.in]: openRenewalStatuses } }, order })
+    ]);
+    const latestReview = !pendingRenewal && latest && ['rejected', 'revision_required'].includes(latest.status)
+      ? { status: latest.status, remarks: latest.bploNotes } : null;
 
     if (permit) {
-      const today = new Date();
-      const expiry = new Date(permit.expirationDate);
-      const daysLeft = Math.ceil((expiry - today) / 86400000);
-      const status = pendingRenewal ? 'renewal_requested' : permit.status;
+      const today = reportDay();
+      const daysLeft = (Date.parse(permit.expirationDate) - Date.parse(today)) / 86400000;
+      let status = pendingRenewal ? 'renewal_requested' : permit.status;
+      if (status === 'renewal_requested' && !pendingRenewal) {
+        status = permit.issueDate ? (daysLeft < 0 ? 'expired' : 'active') : 'pending';
+      }
       return res.json({
         data: {
           ...permit.get({ plain: true }),
           status,
           daysLeft,
           pendingRenewal: pendingRenewal ? pendingRenewal.get({ plain: true }) : null
-        }
+        },
+        latestReview
       });
     } else if (pendingRenewal) {
       return res.json({
         data: {
           id: 0,
           ownerId,
-          permitNumber: pendingRenewal.permitNumber || 'BP-PENDING',
+          permitNumber: pendingRenewal.permitNumber,
           issueDate: null,
-          expirationDate: pendingRenewal.requestedRenewalDate || null,
+          expirationDate: pendingRenewal.currentExpirationDate,
           status: 'renewal_requested',
           notes: pendingRenewal.barangayNotes || 'Permit renewal request submitted to BPLO.',
           daysLeft: null,
           pendingRenewal: pendingRenewal.get({ plain: true }),
-        }
+        },
+        latestReview
       });
     }
 
-    res.json({ data: null });
+    res.json({ data: null, latestReview });
   } catch (err) { next(err); }
 };
 
 export const requestPermitRenewal = async (req, res, next) => {
   try {
-    const id = oid(req);
-    const owner = await User.findByPk(id, { attributes: ['fullName', 'barangay', 'boardingHouseName'] });
-    if (!owner) return res.status(404).json({ error: 'Owner not found.' });
-
-    const { requestedRenewalDate, notes, permitNumber } = req.body;
-
-    const existingPending = await BploPermitRenewal.findOne({
-      where: {
-        ownerId: id,
-        status: { [Op.in]: ['pending_barangay', 'barangay_approved', 'forwarded_to_bplo'] }
-      }
+    const { renewal, ownerName } = await forwardPermitRenewal({
+      ownerId: oid(req), actorId: oid(req), fields: req.body || {}
     });
-
-    if (existingPending) {
-      return res.status(409).json({ error: 'A permit renewal request is already pending review with BPLO.' });
-    }
-
-    let permit = await BusinessPermit.findOne({ where: { ownerId: id }, order: [['createdAt', 'DESC']] });
-
-    const pNo = permitNumber || permit?.permitNumber || `BP-2026-${String(id).padStart(3, '0')}`;
-
-    if (!permit) {
-      permit = await BusinessPermit.create({
-        ownerId: id,
-        permitNumber: pNo,
-        issueDate: null,
-        expirationDate: requestedRenewalDate || new Date(new Date().setFullYear(new Date().getFullYear() + 1)),
-        status: 'renewal_requested',
-        notes: notes || 'Business permit renewal submitted by owner',
-      });
-    } else {
-      await permit.update({ status: 'renewal_requested' });
-    }
-
-    // Create renewal record forwarded directly to BPLO so it appears under Permit Renewal Requests
-    const renewal = await BploPermitRenewal.create({
-      ownerId: id,
-      barangay: owner.barangay || 'Bongabong',
-      permitNumber: pNo,
-      currentExpirationDate: permit.expirationDate,
-      requestedRenewalDate: requestedRenewalDate || null,
-      status: 'forwarded_to_bplo',
-      barangayNotes: notes || null,
-      bploNotes: 'Submitted via Owner Portal',
-    });
-
-    // Notify the owner
-    await OwnerNotification.create({
-      ownerId: id,
-      title: 'Permit Renewal Request Submitted',
-      body: `Your permit renewal request (${pNo}) has been submitted to BPLO Bongabong for processing.`,
-      type: 'permit',
-    });
-
-    await audit(req, 'request_permit_renewal', 'BploPermitRenewal', renewal.id, { permitNumber: pNo });
-    res.json({ message: 'Business permit renewal request submitted to BPLO successfully.' });
-  } catch (err) { next(err); }
+    await audit(req, 'request_permit_renewal', 'BploPermitRenewal', renewal.id, { permitNumber: renewal.permitNumber });
+    await notifyBplo('Business permit renewal submitted',
+      `${ownerName} submitted a permit renewal request for ${renewal.barangay}.`, 'permit_renewal_endorsed');
+    res.json({ message: 'Business permit renewal request submitted to BPLO successfully.', data: renewal });
+  } catch (error) { next(error); }
 };
 
 // ─── Announcements (from Barangay) ────────────────────────────────────────────

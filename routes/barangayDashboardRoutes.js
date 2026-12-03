@@ -1,6 +1,7 @@
 import { messageImageUpload } from '../middleware/messageImageUpload.js';
 import express from 'express';
 import multer from 'multer';
+import { extname } from 'node:path';
 import { requireBarangayOfficial } from '../middleware/barangayAuth.js';
 import * as controller from '../controllers/barangayDashboardController.js';
 
@@ -8,7 +9,28 @@ const router = express.Router();
 
 // Setup Multer for document & report submissions
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+const documentExtensions = new Set(['.pdf', '.xlsx', '.xls', '.csv', '.doc', '.docx', '.zip', '.png', '.jpg', '.jpeg', '.webp']);
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 12 },
+  fileFilter(req, file, callback) {
+    if (documentExtensions.has(extname(file.originalname).toLowerCase())) return callback(null, true);
+    callback(Object.assign(new Error('Choose a PDF, spreadsheet, Word document, ZIP, or image file.'), { status: 422 }));
+  }
+});
+
+function uploadDocument(field) {
+  const parse = upload.single(field);
+  return (req, res, next) => parse(req, res, error => {
+    if (!error && req.file && !req.file.size) return res.status(422).json({ error: 'The file is empty. Choose another file.' });
+    if (error instanceof multer.MulterError) {
+      return error.code === 'LIMIT_FILE_SIZE'
+        ? res.status(413).json({ error: 'Upload a file up to 20 MB.' })
+        : res.status(422).json({ error: 'Check the form and attach one file.' });
+    }
+    next(error);
+  });
+}
 
 router.use(requireBarangayOfficial);
 
@@ -19,13 +41,13 @@ router.get('/api/overview', controller.overview);
 // Data Requests & Submissions Module
 router.get('/api/data-requests', controller.getBarangayDataRequests);
 router.get('/api/submissions', controller.getBarangaySubmissions);
-router.post('/api/submissions', upload.single('submissionFile'), controller.submitBarangayData);
+router.post('/api/submissions', uploadDocument('submissionFile'), controller.submitBarangayData);
 router.get('/api/masterlist-export', controller.generateMasterlistExport);
 router.get('/api/submissions/:id/export-excel', controller.exportSubmissionExcel);
 
 // Permit Renewals & Expiration Monitoring
 router.get('/api/permit-renewals', controller.getPermitRenewals);
-router.post('/api/permit-renewals', upload.single('renewalDocument'), controller.submitPermitRenewal);
+router.post('/api/permit-renewals', uploadDocument('renewalDocument'), controller.submitPermitRenewal);
 router.patch('/api/permit-renewals/:id', controller.updatePermitRenewalStatus);
 
 router.get('/api/branches', controller.listBranches);

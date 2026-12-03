@@ -1,3 +1,4 @@
+import { decidePermitRenewal } from '../services/permitRenewalService.js';
 import { BarangayMessage } from '../models/adminModels.js';
 import { namedMessages } from '../services/messageIdentityService.js';
 import { chatContacts, chatContent, createChatMessage } from '../services/chatMessages.js';
@@ -336,10 +337,8 @@ export const getSubmissionDetails = async (req, res, next) => {
     const previousVersions = await BploDataSubmission.findAll({
       where: {
         barangay: submission.barangay,
-        [Op.or]: [
-          { requestId: submission.requestId },
-          { title: submission.title }
-        ],
+        requestId: submission.requestId,
+        ...(submission.requestId == null && { title: submission.title }),
         id: { [Op.ne]: submission.id }
       },
       order: [['version', 'DESC']]
@@ -560,72 +559,18 @@ export const listPermitRenewals = async (req, res, next) => {
 
 export const reviewPermitRenewal = async (req, res, next) => {
   try {
-    const renewal = await BploPermitRenewal.findByPk(req.params.id);
-    if (!renewal) return res.status(404).json({ error: 'Permit renewal record not found.' });
-
-    const { action, bploNotes, newExpirationDate, newPermitNumber } = req.body;
-    const statusMap = {
-      approve: 'bplo_approved',
-      reject: 'rejected',
-      revision: 'revision_required',
-    };
-
-    if (!statusMap[action]) return res.status(422).json({ error: 'Invalid review action.' });
-
-    const newStatus = statusMap[action];
-    await renewal.update({
-      status: newStatus,
-      bploNotes: bploNotes ? bploNotes.trim() : null,
-      reviewedByBplo: req.session.userId,
-      reviewedAt: new Date(),
-    });
-
-    // If approved, update or create BusinessPermit table
-    if (action === 'approve') {
-      let permit = await BusinessPermit.findOne({ where: { ownerId: renewal.ownerId } });
-      const expDate = newExpirationDate || renewal.requestedRenewalDate || new Date(new Date().setFullYear(new Date().getFullYear() + 1));
-      const pNum = newPermitNumber || renewal.permitNumber || `BP-2026-${String(renewal.ownerId).padStart(3, '0')}`;
-
-      if (permit) {
-        await permit.update({
-          status: 'active',
-          expirationDate: expDate,
-          issueDate: new Date(),
-          permitNumber: pNum,
-          notes: bploNotes || permit.notes,
-        });
-      } else {
-        await BusinessPermit.create({
-          ownerId: renewal.ownerId,
-          permitNumber: pNum,
-          issueDate: new Date(),
-          expirationDate: expDate,
-          status: 'active',
-          notes: bploNotes || 'Issued & approved by BPLO Office',
-        });
-      }
-
-      await OwnerNotification.create({
-        ownerId: renewal.ownerId,
-        title: 'Business Permit Renewal Approved',
-        body: `Your business permit renewal request (${pNum}) has been APPROVED by BPLO Bongabong.`,
-        type: 'permit',
-      }).catch(() => {});
-    } else if (action === 'reject') {
-      let permit = await BusinessPermit.findOne({ where: { ownerId: renewal.ownerId } });
-      if (permit) {
-        await permit.update({ status: 'rejected' });
-      }
-      await OwnerNotification.create({
-        ownerId: renewal.ownerId,
-        title: 'Business Permit Renewal Rejected',
-        body: `Your business permit renewal request was rejected by BPLO. Remarks: ${bploNotes || 'None'}`,
-        type: 'permit',
-      }).catch(() => {});
-    }
-
-    await audit(req, `permit_renewal_${action}`, 'BploPermitRenewal', renewal.id, { action, bploNotes });
-    res.json({ message: `Permit renewal marked as ${newStatus}.`, data: renewal });
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) return res.status(404).json({ error: 'Permit renewal record not found.' });
+    const renewal = await decidePermitRenewal(id, req.body || {}, req.session.userId, (record, transaction) =>
+      AdminAuditLog.create({ actorId: req.session.userId, action: `permit_renewal_${req.body.action}`,
+        entityType: 'BploPermitRenewal', entityId: record.id,
+        details: { action: req.body.action, bploNotes: record.bploNotes, barangay: record.barangay }, ipAddress: req.ip }, { transaction }));
+    await OwnerNotification.create({
+      ownerId: renewal.ownerId, title: 'Business Permit Renewal Reviewed',
+      body: `BPLO Bongabong marked your renewal as ${renewal.status.replaceAll('_', ' ')}.${renewal.bploNotes ? ' ' + renewal.bploNotes : ''}`,
+      type: 'permit', link: '#permit'
+    }).catch(error => console.error('Permit review notification failed:', error.message));
+    res.json({ message: `Permit renewal marked as ${renewal.status.replaceAll('_', ' ')}.`, data: renewal });
   } catch (error) { next(error); }
 };
 
