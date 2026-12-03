@@ -523,6 +523,7 @@
         </div>
 
         <!-- No permit / Apply state -->
+        <p id="permitReviewFeedback" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950" role="status" hidden></p>
         <div id="permitEmpty" class="hidden bg-white p-8 rounded-2xl border border-slate-100 shadow-sm text-center space-y-3">
           <div class="text-4xl">📋</div>
           <p class="font-extrabold text-slate-800 text-sm">No Active Business Permit Recorded</p>
@@ -541,28 +542,28 @@
                 <h3 class="text-base font-extrabold text-slate-800">Submit Business Permit Renewal</h3>
                 <p class="text-xs text-slate-500 mt-0.5">Your renewal request will be sent directly to BPLO Bongabong.</p>
               </div>
-              <button onclick="closeRenewalModal()" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button>
+              <button type="button" onclick="closeRenewalModal()" class="text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button>
             </div>
             
-            <div class="space-y-3">
+            <form id="ownerRenewalForm" class="space-y-3">
               <div>
-                <label class="text-xs font-bold text-slate-600 mb-1 block">Permit Number <span class="text-slate-400 font-normal">(optional)</span></label>
-                <input id="renewalPermitNo" type="text" placeholder="e.g. BP-2026-001" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <label for="renewalPermitNo" class="text-xs font-bold text-slate-600 mb-1 block">Permit Number <span class="text-slate-400 font-normal">(optional)</span></label>
+                <input id="renewalPermitNo" name="permitNumber" maxlength="255" type="text" placeholder="e.g. BP-2026-001" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
               <div>
-                <label class="text-xs font-bold text-slate-600 mb-1 block">Target Expiration / Renewal Date <span class="text-slate-400 font-normal">(optional)</span></label>
-                <input id="renewalDate" type="date" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <label for="renewalDate" class="text-xs font-bold text-slate-600 mb-1 block">Target Expiration / Renewal Date <span class="text-slate-400 font-normal">(optional)</span></label>
+                <input id="renewalDate" name="requestedRenewalDate" type="date" class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
               </div>
               <div>
-                <label class="text-xs font-bold text-slate-600 mb-1 block">Notes / Remarks for BPLO <span class="text-slate-400 font-normal">(optional)</span></label>
-                <textarea id="renewalNotes" rows="3" placeholder="Additional details or remarks for BPLO Office..." class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"></textarea>
+                <label for="renewalNotes" class="text-xs font-bold text-slate-600 mb-1 block">Notes / Remarks for BPLO <span class="text-slate-400 font-normal">(optional)</span></label>
+                <textarea id="renewalNotes" name="notes" maxlength="3000" rows="3" placeholder="Additional details or remarks for BPLO Office..." class="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500 resize-none"></textarea>
               </div>
-            </div>
-            
-            <div class="flex gap-3 pt-2 border-t border-slate-100">
-              <button onclick="closeRenewalModal()" class="flex-1 border border-slate-200 text-slate-600 text-xs font-bold py-2.5 rounded-xl hover:bg-slate-50 transition">Cancel</button>
-              <button onclick="submitRenewalRequest()" class="flex-1 bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl hover:bg-emerald-800 active:scale-95 transition shadow-sm">Submit to BPLO</button>
-            </div>
+              <p role="alert" class="text-sm text-rose-700"></p>
+              <div class="flex gap-3 pt-2 border-t border-slate-100">
+                <button type="button" onclick="closeRenewalModal()" class="flex-1 border border-slate-200 text-slate-600 text-xs font-bold py-2.5 rounded-xl hover:bg-slate-50 transition">Cancel</button>
+                <button type="submit" class="flex-1 bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-xl hover:bg-emerald-800 active:scale-95 transition shadow-sm">Submit to BPLO</button>
+              </div>
+            </form>
           </div>
         </div>
       </section>
@@ -643,7 +644,13 @@
             <button type="button" data-manage-tenants-view="pending" aria-pressed="false" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-900">Pending</button>
             <button type="button" data-manage-tenants-view="archive" aria-pressed="false" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 aria-pressed:border-emerald-600 aria-pressed:bg-emerald-50 aria-pressed:text-emerald-900">Archive</button>
           </div>
-          <input type="search" id="ownerTenantSearch" aria-label="Search tenants" placeholder="Search by name, contact, or room" class="block w-full max-w-sm rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+          <form id="ownerTenantSearchForm" role="search" aria-label="Tenant management search" class="flex w-full max-w-md gap-2">
+            <div class="relative min-w-0 flex-1">
+              <input type="search" id="ownerTenantSearch" aria-label="Search tenants" aria-controls="ownerTenantSuggestions" aria-expanded="false" autocomplete="off" placeholder="Search by name, contact, or room" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+              <ul id="ownerTenantSuggestions" aria-label="Tenant name suggestions" class="absolute inset-x-0 z-20 mt-1 max-h-48 overflow-auto rounded-lg border border-slate-200 bg-white shadow-lg" hidden></ul>
+            </div>
+            <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">Search</button>
+          </form>
         </div>
 
         <!-- Pending Applications Banner -->
@@ -770,6 +777,10 @@
             + Generate Invoice
           </button>
         </div>
+        <form id="ownerPaymentSearchForm" role="search" aria-label="Monthly payment search" class="flex w-full max-w-md gap-2">
+          <input type="search" id="ownerPaymentSearch" aria-label="Search payments by tenant or room" placeholder="Search by tenant name or room number" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+          <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">Search</button>
+        </form>
         <div class="overflow-x-auto bg-white rounded-2xl border border-slate-100 shadow-sm">
           <table class="w-full text-left border-collapse text-sm">
             <thead>
@@ -1810,8 +1821,12 @@
   // ─── Business Permit ───
   async function loadPermit() {
     try {
-      const res = await fetch('/owner-dashboard/api/permit');
-      const { data } = await res.json();
+      const { data, latestReview } = await ownerRequest('/owner-dashboard/api/permit');
+      const feedback = document.getElementById('permitReviewFeedback');
+      feedback.hidden = !latestReview;
+      feedback.textContent = latestReview
+        ? [latestReview.status === 'rejected' ? 'BPLO rejected the latest renewal.' : 'BPLO requested a revision.', latestReview.remarks].filter(Boolean).join(' ')
+        : '';
       const emptyBox = document.getElementById('permitEmpty');
       const banner = document.getElementById('permitDaysBanner');
       const btnRenewal = document.getElementById('btnRequestRenewal');
@@ -1930,6 +1945,7 @@
   function openRenewalModal() {
     const modal = document.getElementById('renewalModal');
     if (modal) {
+      modal.querySelector('[role=alert]').textContent = '';
       modal.classList.remove('hidden');
       modal.classList.add('flex');
     }
@@ -1943,31 +1959,32 @@
     }
   }
 
-  async function submitRenewalRequest() {
-    const permitNumber = document.getElementById('renewalPermitNo')?.value;
-    const requestedRenewalDate = document.getElementById('renewalDate')?.value;
-    const notes = document.getElementById('renewalNotes')?.value;
-
+  document.getElementById('ownerRenewalForm').onsubmit = async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type=submit]');
+    const message = form.querySelector('[role=alert]');
+    if (button.disabled) return;
+    message.textContent = '';
+    button.disabled = true;
+    button.textContent = 'Submitting…';
     try {
-      const res = await fetch('/owner-dashboard/api/permit/request-renewal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ permitNumber, requestedRenewalDate, notes })
+      const data = await ownerRequest('/owner-dashboard/api/permit/request-renewal', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form)))
       });
-      const data = await res.json();
-      if (!res.ok) {
-        ownerToast(data.error || 'Failed to submit renewal request.', true);
-        return;
-      }
-      ownerToast(data.message || 'Permit renewal request submitted to BPLO successfully!');
       closeRenewalModal();
+      form.reset();
+      ownerToast(data.message);
       loadPermit();
       loadOverview();
-    } catch (err) {
-      console.error('Error submitting renewal request:', err);
-      ownerToast('An unexpected error occurred.', true);
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Submit to BPLO';
     }
-  }
+  };
 
   // ─── Boarding House Management (Multiple Establishments & OSM Pinpoint) ───
   let _allBoardingHouses = [];
@@ -2538,7 +2555,7 @@
 
   function tenantMatches(tenant, search) {
     const terms = search.trim().toLowerCase().split(/\s+/);
-    const fields = [tenant.fullName, tenant.email, tenant.contactNumber, tenant.roomNumber, tenant.preferredRoomLabel]
+    const fields = [tenant.fullName, tenant.email, tenant.contactNumber, tenant.roomNumber && 'Room ' + tenant.roomNumber, tenant.preferredRoomLabel]
       .filter(Boolean).join(' ').toLowerCase();
     return terms.every(term => fields.includes(term));
   }
@@ -2548,8 +2565,11 @@
   }
 
   const manageTenantButtons = document.querySelectorAll('[data-manage-tenants-view]');
+  const ownerTenantSearchForm = document.getElementById('ownerTenantSearchForm');
   const ownerTenantSearch = document.getElementById('ownerTenantSearch');
+  const ownerTenantSuggestions = document.getElementById('ownerTenantSuggestions');
   const ownerTenantsTable = document.getElementById('tenantsTable');
+  let appliedTenantSearch = '';
   let manageTenantView = 'active';
   let ownerTenantRequest = 0;
   let tenantRecords = [];
@@ -2566,7 +2586,58 @@
       loadTenants();
     });
   });
-  ownerTenantSearch.addEventListener('input', () => {
+  function hideTenantSuggestions() {
+    ownerTenantSuggestions.hidden = true;
+    ownerTenantSearch.setAttribute('aria-expanded', 'false');
+  }
+
+  function suggestTenantNames() {
+    const terms = ownerTenantSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!terms.length) return hideTenantSuggestions();
+    const records = manageTenantView === 'pending' ? [...applicationReviews.values()] : [...tenantRecords, ...archivedApplications];
+    const names = [...new Set(records.map(record => record.fullName).filter(Boolean))]
+      .filter(name => terms.every(term => name.toLowerCase().includes(term))).slice(0, 7);
+    ownerTenantSuggestions.replaceChildren(...names.map(name => {
+      const item = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'block w-full px-3 py-2 text-left text-sm hover:bg-emerald-50 focus:bg-emerald-50';
+      button.textContent = name;
+      button.onclick = () => {
+        ownerTenantSearch.value = name;
+        ownerTenantSearch.focus();
+        hideTenantSuggestions();
+      };
+      item.append(button);
+      return item;
+    }));
+    ownerTenantSuggestions.hidden = !names.length;
+    ownerTenantSearch.setAttribute('aria-expanded', String(names.length > 0));
+  }
+
+  ownerTenantSearch.addEventListener('input', suggestTenantNames);
+  ownerTenantSearch.addEventListener('focus', suggestTenantNames);
+  ownerTenantSearchForm.addEventListener('focusout', event => {
+    if (!ownerTenantSearchForm.contains(event.relatedTarget)) hideTenantSuggestions();
+  });
+  ownerTenantSearchForm.addEventListener('keydown', event => {
+    if (ownerTenantSuggestions.hidden) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      ownerTenantSearch.focus();
+      hideTenantSuggestions();
+    }
+    if (event.key === 'ArrowDown' && event.target === ownerTenantSearch) {
+      event.preventDefault();
+      ownerTenantSuggestions.querySelector('button')?.focus();
+    }
+  });
+  ownerTenantSearchForm.addEventListener('submit', event => {
+    event.preventDefault();
+    appliedTenantSearch = ownerTenantSearch.value.trim();
+    hideTenantSuggestions();
+    window.DormMapPagination?.reset(ownerTenantsTable);
+    window.DormMapPagination?.reset(document.getElementById('pendingAppsList'));
     renderOwnerTenants();
     renderPendingApplications();
   });
@@ -2588,6 +2659,7 @@
     document.getElementById('newWalkIn').classList.toggle('hidden', view !== 'active');
     tenantRecords = [];
     archivedApplications = [];
+    hideTenantSuggestions();
     applicationReviews.clear();
     ownerTenantsTable.dataset.state = 'loading';
     document.getElementById('pendingAppsList').dataset.state = 'loading';
@@ -2627,7 +2699,7 @@
   function renderOwnerTenants() {
     const archived = manageTenantView === 'archive';
     const state = ownerTenantsTable.dataset.state;
-    const tenants = tenantRecords.filter(tenant => tenantMatches(tenant, ownerTenantSearch.value));
+    const tenants = tenantRecords.filter(tenant => tenantMatches(tenant, appliedTenantSearch));
     const tenantRow = t => `
         <tr class="border-b border-slate-100 hover:bg-slate-50/50 transition">
           <td class="p-4 font-bold text-slate-800">${esc(t.fullName)}<p class="text-xs font-medium text-slate-500">${esc(t.status)} · ${t.occupantCount || 1} occupant(s)${t.bedNumber ? ' · Bed '+Number(t.bedNumber) : ''}</p>${t.moveOutRequestedDate ? `<p class="mt-1 text-xs text-amber-800">Move-out requested for ${esc(t.moveOutRequestedDate)}</p>` : ''}${t.moveOutDate ? `<p class="mt-1 text-xs text-slate-500">Moved out ${esc(t.moveOutDate)}</p>` : ''}</td>
@@ -2650,7 +2722,7 @@
         </tr>
       `;
     const applicationRows = archived ? archivedApplications
-      .filter(app => tenantMatches({ ...app, roomNumber: app.room?.roomNumber }, ownerTenantSearch.value))
+      .filter(app => tenantMatches({ ...app, roomNumber: app.room?.roomNumber }, appliedTenantSearch))
       .map(app => `
         <tr class="border-b border-slate-100 hover:bg-slate-50/50">
           <td class="p-4 font-bold text-slate-800">${esc(app.fullName)}<p class="text-xs font-medium text-slate-500">Archived applicant</p></td>
@@ -2661,7 +2733,7 @@
           <td class="p-4 text-xs text-slate-600">Archived</td>
         </tr>`) : [];
     const message = state === 'loading' ? 'Loading tenants…' : state === 'error' ? 'Could not load tenants. Try Refresh Data.'
-      : ownerTenantSearch.value.trim() ? 'No matching tenants.' : archived ? 'No archived tenants or applicants.' : 'No current tenants.';
+      : appliedTenantSearch ? 'No matching tenants.' : archived ? 'No archived tenants or applicants.' : 'No current tenants.';
     ownerTenantsTable.innerHTML = [...tenants.map(tenantRow), ...applicationRows].join('') ||
       `<tr><td colspan="6" class="p-8 text-center text-sm text-slate-500">${message}</td></tr>`;
     if (state !== 'loading') syncOwnerBatch(tenantBatch);
@@ -2689,10 +2761,11 @@
     if (manageTenantView !== 'pending') return;
     const list = document.getElementById('pendingAppsList');
     const state = list.dataset.state;
-    const data = [...applicationReviews.values()].filter(tenant => tenantMatches(tenant, ownerTenantSearch.value));
+    const data = [...applicationReviews.values()].filter(app =>
+      tenantMatches({ ...app, roomNumber: app.room?.roomNumber }, appliedTenantSearch));
     document.getElementById('pendingAppsCount').textContent = data.length;
     const message = state === 'loading' ? 'Loading applications…' : state === 'error' ? 'Could not load applications. Try Refresh Data.'
-      : ownerTenantSearch.value.trim() ? 'No matching applications.' : 'No open rental applications.';
+      : appliedTenantSearch ? 'No matching applications.' : 'No open rental applications.';
 
     list.innerHTML = data.map(app => `
       <article class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-100 bg-white px-4 py-3">
@@ -3245,15 +3318,47 @@
   const paymentAmountText = amount => amount == null ? '' : `₱${Number(amount).toFixed(2)}`;
   let ownerBills = [];
   let ownerPaymentToday;
+  let paymentSearch = '';
+  let paymentListRequest = 0;
+  const paymentsTable = document.getElementById('paymentsTable');
+  document.getElementById('ownerPaymentSearchForm').addEventListener('submit', event => {
+    event.preventDefault();
+    paymentSearch = document.getElementById('ownerPaymentSearch').value.trim().toLowerCase();
+    window.DormMapPagination?.reset(paymentsTable);
+    renderOwnerPayments();
+  });
+
   async function loadPayments() {
+    const sequence = ++paymentListRequest;
     if (!_allBoardingHouses.length) await loadBoardingHouses();
     const query = branchQuery('payments');
     loadOnlinePayments();
-    const { data, today } = await ownerRequest(`/owner-dashboard/api/payments${query}`);
-    if (query !== branchQuery('payments')) return;
-    ownerBills = data;
-    ownerPaymentToday = today;
-    const tbody = document.getElementById('paymentsTable');
+    if (paymentsTable.dataset.branch !== query) {
+      window.DormMapPagination?.reset(paymentsTable);
+      ownerBills = [];
+      paymentsTable.dataset.branch = query;
+      paymentsTable.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-sm text-slate-500">Loading monthly payments…</td></tr>';
+    }
+    try {
+      const { data, today } = await ownerRequest(`/owner-dashboard/api/payments${query}`);
+      if (sequence !== paymentListRequest || query !== branchQuery('payments')) return;
+      ownerBills = data;
+      ownerPaymentToday = today;
+      renderOwnerPayments();
+    } catch (error) {
+      if (sequence !== paymentListRequest) return;
+      ownerToast(error.message, true);
+    }
+  }
+
+  function renderOwnerPayments() {
+    const tbody = paymentsTable;
+    const roomKey = value => String(value || '').trim().toLowerCase().replace(/^room(?:\s+|\s*#\s*|(?=\d))/, '');
+    const roomQuery = roomKey(paymentSearch);
+    const terms = paymentSearch.split(/\s+/);
+    const data = ownerBills.filter(payment => !paymentSearch ||
+      terms.every(term => payment.tenantName?.toLowerCase().includes(term)) ||
+      (roomQuery && roomQuery === roomKey(payment.roomNumber)));
     tbody.innerHTML = data.map(p => `
       <tr class="border-b border-slate-100 hover:bg-slate-50/50">
         <td class="p-4 font-bold text-slate-800">${esc(p.tenantName || 'Tenant #' + p.tenantId)}<p class="text-xs font-normal text-slate-500">${esc(p.method === 'Cash' ? 'Cash on Hand' : p.method || 'Unpaid')} ${esc(p.reference || '')}</p><p class="text-xs font-normal text-slate-500">${[p.boardingHouseName, p.roomNumber && 'Room ' + p.roomNumber].filter(Boolean).map(esc).join(' · ')}</p></td>
@@ -3275,7 +3380,7 @@
       </tr>
     `).join('');
 
-    if (!data.length) tbody.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-sm text-slate-500">No monthly bills for this selection.</td></tr>';
+    if (!data.length) tbody.innerHTML = `<tr><td colspan="6" class="p-6 text-center text-sm text-slate-500">${paymentSearch ? 'No payments match your search.' : 'No monthly bills for this selection.'}</td></tr>`;
   }
 
   async function removeIncorrectPaidPayment(id) {

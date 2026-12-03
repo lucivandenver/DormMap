@@ -1,3 +1,4 @@
+import { forwardPermitRenewal, notifyBplo, renewalText } from '../services/permitRenewalService.js';
 import { chatContacts, chatContent, conversationPair, createChatMessage } from '../services/chatMessages.js';
 import { applicationPreviewRecords, ownerReviewDetails, ownerReviewAttributes } from '../services/ownerApplicationDetails.js';
 import { administrativeProperties } from '../services/administrativeProperties.js';
@@ -162,30 +163,27 @@ export const submitBarangayData = async (req, res, next) => {
     const barangay = await barangayOf(req);
     if (!barangay) return res.status(422).json({ error: 'No assigned barangay.' });
 
-    const { requestId, submissionType, title, reportingPeriod, remarks, previousSubmissionId } = req.body;
+    const fields = req.body || {};
+    const title = renewalText(fields.title, 'Submission title', 255);
+    const reportingPeriod = renewalText(fields.reportingPeriod, 'Reporting period', 255) || 'Current Cycle';
+    const remarks = renewalText(fields.remarks, 'Remarks', 3000);
+    if (!title) return res.status(422).json({ error: 'Submission title is required.' });
 
-    if (!title || !title.trim()) {
-      return res.status(422).json({ error: 'Submission title is required.' });
+    const rawReqId = fields.requestId ? Number(fields.requestId) : null;
+    const previousId = fields.previousSubmissionId ? Number(fields.previousSubmissionId) : null;
+    if ([rawReqId, previousId].some(id => id !== null && (!Number.isSafeInteger(id) || id < 1))) {
+      return res.status(422).json({ error: 'Invalid data request or previous submission.' });
     }
-
-    const rawReqId = requestId ? Number(requestId) : null;
-    if (rawReqId !== null) {
-      if (!Number.isSafeInteger(rawReqId) || rawReqId < 1) return res.status(422).json({ error: 'Invalid data request.' });
-      const dataRequest = await BploDataRequest.findOne({ where: { id: rawReqId, status: 'active' } });
-      if (!dataRequest || !isRequestTargeted(dataRequest, barangay)) {
-        return res.status(404).json({ error: 'This data request is unavailable for your barangay.' });
-      }
-    }
-    const previous = previousSubmissionId && await BploDataSubmission.findOne({
-      where: { id: previousSubmissionId, barangay, requestId: rawReqId }
-    });
-    if (previousSubmissionId && !previous) return res.status(404).json({ error: 'Previous submission not found.' });
+    const submissionType = renewalText(fields.submissionType, 'Submission category', 255)
+      || (rawReqId ? 'requested_report' : 'general_update');
 
     // Auto-calculate summary data for this barangay
     const ownerFilter = ownersWhere(barangay);
     const owners = await User.findAll({ 
       where: ownerFilter, 
-      attributes: ['id', 'roomsAvailable', 'occupiedRooms', 'applicationStatus'] 
+      attributes: ['id', 'roomsAvailable', 'occupiedRooms', 'applicationStatus', 'fullName', 'boardingHouseName',
+        'boardingHouseAddress', 'contactNumber', 'email', 'rentalPriceMin', 'rentalPriceMax'],
+      order: [['boardingHouseName', 'ASC'], ['id', 'ASC']]
     });
     const ownerIds = owners.map(x => x.id);
 
@@ -216,122 +214,70 @@ export const submitBarangayData = async (req, res, next) => {
       generatedAt: new Date().toISOString()
     };
 
-    let fileUrl = null;
-    let fileName = null;
-    let fileFormat = null;
-    let fileSize = null;
-
-    if (req.file) {
-      fileUrl = await storeReviewFile(req.file, req.session.userId, 'barangay-submission');
-      fileName = req.file.originalname;
-      fileFormat = path.extname(req.file.originalname).replace('.', '').toLowerCase();
-      fileSize = req.file.size;
-    } else {
-      // Auto-generate official, structured Excel masterlist file from live records
-      try {
-        const safeBarangay = barangay.replace(/[^a-zA-Z0-9_-]/g, '_');
-        const dateStr = new Date().toISOString().slice(0, 10);
-        const autoFileName = `brgy_${safeBarangay}_masterlist_${dateStr}.xlsx`;
-
-        const compiledForExcel = owners.map((h, i) => {
-          const p = permits.find(x => x.ownerId === h.id);
-          return {
-            itemNo: i + 1,
-            establishmentName: h.boardingHouseName || 'N/A',
-            ownerName: h.fullName,
-            address: h.boardingHouseAddress || barangay,
-            contact: h.contactNumber || 'N/A',
-            email: h.email || 'N/A',
-            roomsVacant: h.roomsAvailable || 0,
-            roomsOccupied: h.occupiedRooms || 0,
-            rates: h.rentalPriceMin ? `₱${h.rentalPriceMin} - ₱${h.rentalPriceMax || h.rentalPriceMin}` : 'Contact Owner',
-            bploPermitNo: p?.permitNumber || 'Unregistered / No Permit',
-            permitStatus: p?.status || 'No Record',
-            permitExpires: p?.expirationDate || 'N/A',
-            complianceStatus: h.applicationStatus === 'approved' ? 'BPLO Compliant' : 'Pending / Non-Compliant',
-          };
-        });
-
-        const workbook = await buildBarangayMasterlistWorkbook(barangay, compiledForExcel, summaryData);
-        const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
-        fileUrl = await storeReviewFile({ originalname: autoFileName, buffer }, req.session.userId, 'barangay-submission');
-        fileName = autoFileName;
-        fileFormat = 'xlsx';
-        fileSize = buffer.length;
-      } catch (excelGenErr) {
-        console.error('Error auto-generating Excel masterlist for submission:', excelGenErr);
-      }
-    }
-
-    // Versioning and Request ID sanitization
-    let version = 1;
-    let prevId = previous?.id || null;
-
-    if (previous) {
-      version = (previous.version || 1) + 1;
-    } else if (rawReqId) {
-      const prevReqSub = await BploDataSubmission.findOne({
-        where: { requestId: rawReqId, barangay },
-        order: [['version', 'DESC']]
+    let file = req.file;
+    if (!file) {
+      const safeBarangay = barangay.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const records = owners.map((owner, index) => {
+        const permit = permits.find(row => row.ownerId === owner.id);
+        return {
+          itemNo: index + 1, establishmentName: owner.boardingHouseName || 'N/A',
+          ownerName: owner.fullName, address: owner.boardingHouseAddress || barangay,
+          contact: owner.contactNumber || 'N/A', email: owner.email || 'N/A',
+          roomsVacant: owner.roomsAvailable || 0, roomsOccupied: owner.occupiedRooms || 0,
+          rates: owner.rentalPriceMin ? `₱${owner.rentalPriceMin} – ₱${owner.rentalPriceMax || owner.rentalPriceMin}` : 'Contact owner',
+          bploPermitNo: permit?.permitNumber || 'Unregistered / No Permit',
+          permitStatus: permit?.status || 'No Record', permitExpires: permit?.expirationDate || 'N/A',
+          complianceStatus: ['approved', 'approved_barangay'].includes(owner.applicationStatus) ? 'Compliant' : 'Pending / Non-Compliant'
+        };
       });
-      if (prevReqSub) {
-        version = (prevReqSub.version || 1) + 1;
-        prevId = prevReqSub.id;
-      }
+      const workbook = await buildBarangayMasterlistWorkbook(barangay, records, summaryData);
+      file = { originalname: `brgy_${safeBarangay}_masterlist_${reportDay()}.xlsx`,
+        buffer: Buffer.from(await workbook.xlsx.writeBuffer()) };
     }
 
-    const submission = await BploDataSubmission.create({
-      requestId: rawReqId,
-      barangay,
-      submittedBy: req.session.userId,
-      submissionType: submissionType || (rawReqId ? 'requested_report' : 'general_update'),
-      title: title.trim(),
-      reportingPeriod: reportingPeriod && reportingPeriod.trim() ? reportingPeriod.trim() : 'Current Cycle',
-      status: 'submitted',
-      fileUrl,
-      fileName,
-      fileFormat,
-      fileSize,
-      summaryData,
-      remarks: remarks ? remarks.trim() : null,
-      version,
-      previousSubmissionId: prevId,
+    const submission = await sequelize.transaction(async transaction => {
+      if (rawReqId) {
+        const request = await BploDataRequest.findOne({ where: { id: rawReqId, status: 'active' },
+          transaction, lock: transaction.LOCK.UPDATE });
+        if (!request || !isRequestTargeted(request, barangay)) {
+          throw Object.assign(new Error('This data request is unavailable for your barangay.'), { status: 404 });
+        }
+      }
+      const previous = previousId && await BploDataSubmission.findOne({
+        where: { id: previousId, barangay, requestId: rawReqId }, transaction, lock: transaction.LOCK.UPDATE
+      });
+      if (previousId && !previous) {
+        throw Object.assign(new Error('Previous submission not found.'), { status: 404 });
+      }
+      const latest = rawReqId ? await BploDataSubmission.findOne({
+        where: { requestId: rawReqId, barangay }, order: [['version', 'DESC'], ['id', 'DESC']],
+        transaction, lock: transaction.LOCK.UPDATE
+      }) : null;
+      const newerRevision = previous && !rawReqId && await BploDataSubmission.findOne({
+        where: { previousSubmissionId: previous.id, barangay }, transaction, lock: transaction.LOCK.UPDATE
+      });
+      if ((previous && latest && latest.id !== previous.id) || newerRevision) {
+        throw Object.assign(new Error('A newer version already exists. Refresh submissions before trying again.'), { status: 409 });
+      }
+
+      const base = latest || previous;
+      const version = base ? (base.version || 1) + 1 : 1;
+      const fileUrl = await storeReviewFile(file, req.session.userId, 'barangay-submission', transaction);
+      const record = await BploDataSubmission.create({
+        requestId: rawReqId, barangay, submittedBy: req.session.userId,
+        submissionType, title, reportingPeriod, status: 'submitted',
+        fileUrl, fileName: file.originalname.slice(-255),
+        fileFormat: path.extname(file.originalname).slice(1).toLowerCase(),
+        fileSize: file.buffer.length, summaryData, remarks, version, previousSubmissionId: base?.id || null
+      }, { transaction });
+      await audit(req, 'submit_barangay_data', 'BploDataSubmission', record.id, { barangay, title, requestId: rawReqId, version }, transaction);
+      return record;
     });
 
-    // Notify BPLO Super Admins
-    try {
-      const admins = await User.findAll({ where: { accountType: 'super_admin' }, attributes: ['id'] });
-      for (const adm of admins) {
-        await BarangayNotification.create({
-          userId: adm.id,
-          title: `New Barangay Submission: ${barangay}`,
-          body: `Barangay ${barangay} submitted a report: "${title}" (Version ${version}). Type: ${submissionType || 'Requested Report'}.`,
-          type: 'submission_received',
-        });
-      }
-    } catch (err) {
-      console.error('Error notifying admin of submission:', err);
-    }
-
-    try {
-      await audit(req, 'submit_barangay_data', 'BploDataSubmission', submission.id, {
-        barangay,
-        title,
-        requestId: rawReqId,
-        version
-      });
-    } catch (auditErr) {
-      console.error('Error logging submission audit:', auditErr);
-    }
-
-    return res.status(201).json({
-      message: `Data successfully submitted to BPLO (Version ${version}).`,
-      data: submission
-    });
-  } catch (error) {
-    console.error('❌ Error in submitBarangayData:', error);
-    return res.status(500).json({ error: error.message || 'Failed to submit data to BPLO Admin.' });
-  }
+    await notifyBplo(`New barangay submission from ${barangay}`,
+      `${barangay} submitted "${title}" (version ${submission.version}).`, 'submission_received');
+    res.status(201).json({ message: `Data successfully submitted to BPLO (Version ${submission.version}).`, data: submission });
+  } catch (error) { next(error); }
 };
 
 export const getBarangaySubmissions = async (req, res, next) => {
@@ -506,7 +452,20 @@ export const getPermitRenewals = async (req, res, next) => {
     });
 
     // Also get all permits in barangay with expiration alerts
-    const ownerIds = (await User.findAll({ where: ownersWhere(barangay), attributes: ['id'], raw: true })).map(x => x.id);
+    const localOwners = await User.findAll({
+      where: ownersWhere(barangay), attributes: ['id', 'fullName', 'boardingHouseName', 'isSuspended'], raw: true,
+      order: [['fullName', 'ASC'], ['id', 'ASC']]
+    });
+    const ownerIds = localOwners.map(owner => owner.id);
+    const ownersById = new Map(localOwners.map(owner => [owner.id, owner]));
+    const missingIds = [...new Set(renewals.map(renewal => renewal.ownerId))].filter(id => !ownersById.has(id));
+    if (missingIds.length) {
+      const previousOwners = await User.findAll({
+        where: { id: missingIds, accountType: 'boarding_house_owner' },
+        attributes: ['id', 'fullName', 'boardingHouseName'], raw: true
+      });
+      for (const owner of previousOwners) ownersById.set(owner.id, owner);
+    }
     const permits = await BusinessPermit.findAll({
       where: { ownerId: { [Op.in]: ownerIds.length ? ownerIds : [0] } },
       order: [['expirationDate', 'ASC']]
@@ -523,7 +482,10 @@ export const getPermitRenewals = async (req, res, next) => {
       };
     });
 
-    res.json({ renewals, permitAlerts });
+    res.json({
+      renewals: renewals.map(renewal => ({ ...renewal.get({ plain: true }), owner: ownersById.get(renewal.ownerId) || null })),
+      owners: localOwners.filter(owner => !owner.isSuspended), permitAlerts
+    });
   } catch (error) { next(error); }
 };
 
@@ -531,67 +493,43 @@ export const submitPermitRenewal = async (req, res, next) => {
   try {
     const barangay = await barangayOf(req);
     if (!barangay) return res.status(422).json({ error: 'No assigned barangay.' });
-
-    const { ownerId, permitNumber, currentExpirationDate, requestedRenewalDate, barangayNotes } = req.body;
-
-    if (!ownerId) return res.status(422).json({ error: 'Boarding house owner selection is required.' });
-    if (!await User.findOne({ where: { id: ownerId, ...ownersWhere(barangay) } })) return res.status(403).json({ error: 'This owner is outside your assigned barangay.' });
-
-    let documents = {};
-    if (req.file) {
-      documents.uploadedDocument = await storeReviewFile(req.file, req.session.userId, 'barangay-renewal');
+    const ownerId = Number(req.body?.ownerId);
+    if (!Number.isSafeInteger(ownerId) || ownerId < 1) {
+      return res.status(422).json({ error: 'Select a boarding house owner.' });
     }
-
-    const renewal = await BploPermitRenewal.create({
-      ownerId: Number(ownerId),
-      barangay,
-      permitNumber: permitNumber || null,
-      currentExpirationDate: currentExpirationDate || null,
-      requestedRenewalDate: requestedRenewalDate || null,
-      status: 'forwarded_to_bplo',
-      documents,
-      barangayNotes: barangayNotes ? barangayNotes.trim() : null,
-      reviewedByBarangay: req.session.userId,
-      reviewedAt: new Date(),
+    const { renewal, ownerName } = await forwardPermitRenewal({
+      ownerId, barangay, actorId: req.session.userId, fields: req.body, document: req.file,
+      audit: (record, transaction) => audit(req, 'endorse_permit_renewal', 'BploPermitRenewal', record.id, { barangay, ownerId }, transaction)
     });
-
-    // Notify BPLO Super Admin
-    try {
-      const admins = await User.findAll({ where: { accountType: 'super_admin' }, attributes: ['id'] });
-      for (const adm of admins) {
-        await BarangayNotification.create({
-          userId: adm.id,
-          title: `Permit Renewal Endorsed: Barangay ${barangay}`,
-          body: `Barangay ${barangay} has endorsed a business permit renewal for Owner ID #${ownerId}.`,
-          type: 'permit_renewal_endorsed',
-        });
-      }
-    } catch {}
-
-    await audit(req, 'endorse_permit_renewal', 'BploPermitRenewal', renewal.id, { barangay, ownerId });
-    return res.status(201).json({ message: 'Permit renewal endorsed and forwarded to BPLO Admin.', data: renewal });
-  } catch (error) {
-    console.error('❌ Error in submitPermitRenewal:', error);
-    return res.status(500).json({ error: error.message || 'Failed to endorse permit renewal.' });
-  }
+    await notifyBplo(`Permit renewal endorsed by Barangay ${barangay}`,
+      `${barangay} endorsed a business permit renewal for ${ownerName}.`, 'permit_renewal_endorsed');
+    res.status(201).json({ message: 'Permit renewal endorsed and forwarded to BPLO Admin.', data: renewal });
+  } catch (error) { next(error); }
 };
 
 export const updatePermitRenewalStatus = async (req, res, next) => {
   try {
     const barangay = await barangayOf(req);
-    const renewal = await BploPermitRenewal.findOne({ where: { id: req.params.id, barangay } });
-    if (!renewal) return res.status(404).json({ error: 'Permit renewal not found.' });
-
-    const { status, barangayNotes } = req.body;
-    await renewal.update({
-      status: status || renewal.status,
-      barangayNotes: barangayNotes ? barangayNotes.trim() : renewal.barangayNotes,
-      reviewedByBarangay: req.session.userId,
-      reviewedAt: new Date(),
-    });
-
-    await audit(req, 'update_renewal_status', 'BploPermitRenewal', renewal.id, { status, barangayNotes });
-    res.json({ message: 'Permit renewal status updated.', data: renewal });
+    const { status, barangayNotes } = req.body || {};
+    const current = await BploPermitRenewal.findOne({ where: { id: req.params.id, barangay }, attributes: ['id', 'ownerId', 'status'] });
+    if (!current) return res.status(404).json({ error: 'Permit renewal not found.' });
+    if (status === 'forwarded_to_bplo') {
+      const { renewal, ownerName } = await forwardPermitRenewal({
+        ownerId: current.ownerId, barangay, actorId: req.session.userId, fields: { barangayNotes }, existingId: current.id,
+        audit: (record, transaction) => audit(req, 'endorse_permit_renewal', 'BploPermitRenewal', record.id, { barangay }, transaction)
+      });
+      await notifyBplo(`Permit renewal endorsed by Barangay ${barangay}`,
+        `${barangay} endorsed a business permit renewal for ${ownerName}.`, 'permit_renewal_endorsed');
+      return res.json({ message: 'Permit renewal endorsed and forwarded to BPLO Admin.', data: renewal });
+    }
+    if (status !== 'barangay_approved') return res.status(422).json({ error: 'Choose an available barangay review action.' });
+    const notes = renewalText(barangayNotes, 'Notes', 3000);
+    const [updated] = await BploPermitRenewal.update({
+      status, ...(notes && { barangayNotes: notes }), reviewedByBarangay: req.session.userId, reviewedAt: new Date()
+    }, { where: { id: current.id, barangay, status: 'pending_barangay' } });
+    if (!updated) return res.status(409).json({ error: 'This renewal is no longer awaiting barangay review.' });
+    await audit(req, 'update_renewal_status', 'BploPermitRenewal', current.id, { status, barangayNotes: notes });
+    res.json({ message: 'Permit renewal status updated.', data: await BploPermitRenewal.findByPk(current.id) });
   } catch (error) { next(error); }
 };
 

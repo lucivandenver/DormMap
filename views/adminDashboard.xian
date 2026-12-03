@@ -2006,11 +2006,12 @@ async function loadPermitRenewals() {
         <td>${esc(r.requestedRenewalDate || '—')}</td>
         <td><span class="badge status-${esc(r.status)}">${esc(r.status.replace(/_/g, ' '))}</span></td>
         <td class="text-xs">
-          <select class="field" aria-label="Permit renewal action" onchange="const action = this.value; this.value = ''; if (action) reviewRenewal(${Number(r.id)}, action)">
+          ${['barangay_approved', 'forwarded_to_bplo'].includes(r.status) ? `<select class="field" aria-label="Permit renewal action" onchange="const action = this.value; this.value = ''; if (action) reviewRenewal(${Number(r.id)}, action)">
             <option value="">Choose action</option>
             <option value="approve">Approve</option>
             <option value="reject">Reject</option>
-          </select>
+            <option value="revision">Request revision</option>
+          </select>` : '—'}
         </td>
       </tr>
     `).join('') : '<tr><td colspan="7" class="text-center text-slate-500 py-6">No permit renewal requests.</td></tr>';
@@ -2021,12 +2022,13 @@ async function reviewRenewal(id, action) {
   const notes = prompt(`Enter notes for ${action}:`);
   if (notes === null) return;
   try {
-    await request(api + `/permit-renewals/${id}/review`, {
+    const result = await request(api + `/permit-renewals/${id}/review`, {
       method: 'PATCH',
       body: JSON.stringify({ action, bploNotes: notes })
     });
-    toast(`Renewal marked as ${action}.`);
+    toast(result.message);
     loadPermitRenewals();
+    loadOverview();
   } catch (e) { toast(e.message, true); }
 }
 

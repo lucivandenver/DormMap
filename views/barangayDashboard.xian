@@ -249,7 +249,7 @@
           <table>
             <thead>
               <tr>
-                <th>Establishment / Owner ID</th>
+                <th>Establishment / Owner</th>
                 <th>Permit Number</th>
                 <th>Current Expiry</th>
                 <th>Requested Expiry</th>
@@ -543,7 +543,7 @@
       
       <div>
         <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Submission Title</label>
-        <input name="title" id="submitDataTitleInput" class="field" placeholder="e.g., Q1 2026 Boarding House Masterlist" required>
+        <input name="title" maxlength="255" id="submitDataTitleInput" class="field" placeholder="e.g., Q1 2026 Boarding House Masterlist" required>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -563,7 +563,7 @@
         </div>
         <div>
           <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Reporting Period</label>
-          <input name="reportingPeriod" id="submitDataPeriodInput" class="field" placeholder="e.g. 1st Quarter 2026 / March 2026">
+          <input name="reportingPeriod" maxlength="255" id="submitDataPeriodInput" class="field" placeholder="e.g. 1st Quarter 2026 / March 2026">
         </div>
       </div>
 
@@ -578,6 +578,7 @@
         <textarea name="remarks" class="field min-h-20" placeholder="Provide notes regarding newly discovered dorms, closed establishments, or compliance status..."></textarea>
       </div>
 
+      <p role="alert" class="text-sm text-rose-700"></p>
       <div class="flex justify-end gap-2 pt-3 border-t">
         <button type="button" class="button secondary" onclick="closeModal('submitDataModal')">Cancel</button>
         <button type="submit" class="button !bg-emerald-700 !text-white">Submit to BPLO Admin</button>
@@ -600,7 +601,7 @@
       </div>
       <div>
         <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Business Permit Number</label>
-        <input name="permitNumber" id="renewalPermitNumber" class="field" placeholder="Permit Number">
+        <input name="permitNumber" maxlength="255" id="renewalPermitNumber" class="field" placeholder="Permit Number">
       </div>
       <div class="grid grid-cols-2 gap-3">
         <div>
@@ -614,12 +615,13 @@
       </div>
       <div>
         <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Attach Supporting Renewal File</label>
-        <input type="file" name="renewalDocument" class="field !py-2 text-xs">
+        <input type="file" name="renewalDocument" accept=".pdf,.xlsx,.xls,.csv,.doc,.docx,.zip,.png,.jpg,.jpeg,.webp" class="field !py-2 text-xs">
       </div>
       <div>
         <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Barangay Endorsement Notes</label>
         <textarea name="barangayNotes" class="field min-h-20" placeholder="State inspection results, clearance verification..."></textarea>
       </div>
+      <p role="alert" class="text-sm text-rose-700"></p>
       <div class="flex justify-end gap-2 pt-3 border-t">
         <button type="button" class="button secondary" onclick="closeModal('endorseRenewalModal')">Cancel</button>
         <button type="submit" class="button !bg-emerald-700 !text-white">Endorse to BPLO</button>
@@ -903,7 +905,7 @@ async function loadBarangayDataRequests() {
               Status: <span class="badge status-${esc(r.submissionStatus)}">${esc(r.submissionStatus.replace(/_/g, ' '))}</span>
             </div>
             <div class="flex gap-2">
-              <button class="button !bg-emerald-700 !text-white text-xs !py-1.5" onclick="openSubmitDataModal(${r.id}, '${esc(r.title)}', '${esc(r.category)}', '${esc(r.reportingPeriod)}', ${r.latestSubmission?.id || 'null'})">
+              <button class="button !bg-emerald-700 !text-white text-xs !py-1.5" data-prepare-request="${r.id}">
                 ${r.latestSubmission ? (r.latestSubmission.status === 'revision_requested' ? 'Resubmit Revised Report' : 'Update Submission') : 'Prepare & Submit Report'}
               </button>
             </div>
@@ -911,6 +913,14 @@ async function loadBarangayDataRequests() {
         </div>
       `).join('');
     }
+
+    const requestsById = new Map(reqData.data.map(record => [String(record.id), record]));
+    reqContainer.querySelectorAll('[data-prepare-request]').forEach(button => {
+      button.onclick = () => {
+        const record = requestsById.get(button.dataset.prepareRequest);
+        openSubmitDataModal(record.id, record.title, record.category, record.reportingPeriod, record.latestSubmission?.id);
+      };
+    });
 
     document.getElementById('barangaySubmissionsTable').innerHTML = subData.data.length ? subData.data.map(s => `
       <tr>
@@ -933,63 +943,66 @@ async function loadBarangayDataRequests() {
         <td class="text-xs text-slate-700">${esc(s.adminRemarks || '—')}</td>
         <td class="text-xs">${new Date(s.createdAt).toLocaleDateString()}</td>
         <td>
-          ${s.status === 'revision_requested' ? `<button class="button !bg-amber-600 !text-white text-xs !py-1 !px-2" onclick="openSubmitDataModal(${s.requestId || 'null'}, '${esc(s.title)}', '${esc(s.submissionType)}', '${esc(s.reportingPeriod)}', ${s.id})">Resubmit v${s.version + 1}</button>` : `<span class="text-slate-400 text-xs">Logged</span>`}
+          ${s.status === 'revision_requested' ? `<button class="button !bg-amber-600 !text-white text-xs !py-1 !px-2" data-resubmit-report="${s.id}">Resubmit v${s.version + 1}</button>` : `<span class="text-slate-400 text-xs">Logged</span>`}
         </td>
       </tr>
     `).join('') : '<tr><td colspan="8" class="text-center text-slate-400 py-6">No previous submissions recorded.</td></tr>';
 
+    const reportsById = new Map(subData.data.map(record => [String(record.id), record]));
+    document.querySelectorAll('#barangaySubmissionsTable [data-resubmit-report]').forEach(button => {
+      button.onclick = () => {
+        const record = reportsById.get(button.dataset.resubmitReport);
+        openSubmitDataModal(record.requestId, record.title, record.submissionType, record.reportingPeriod, record.id);
+      };
+    });
   } catch (e) { toast(e.message, true); }
 }
 
 function openSubmitDataModal(requestId = null, title = '', type = 'requested_report', period = '', prevId = null) {
   const form = document.getElementById('submitDataForm');
-  if (form) form.reset();
+  form.reset();
+  form.querySelector('[role=alert]').textContent = '';
 
   document.getElementById('submitDataRequestId').value = (requestId && requestId !== 'null') ? requestId : '';
   document.getElementById('submitDataPrevId').value = (prevId && prevId !== 'null') ? prevId : '';
   document.getElementById('submitDataTitleInput').value = title || (requestId ? 'Masterlist Compliance Report' : 'Voluntary Boarding House Update');
-  document.getElementById('submitDataTypeSelect').value = type || (requestId ? 'requested_report' : 'general_update');
+  const category = document.getElementById('submitDataTypeSelect');
+  category.value = type;
+  if (!category.value) category.value = requestId ? 'requested_report' : 'general_update';
   document.getElementById('submitDataPeriodInput').value = period || 'Current Cycle';
 
   openModal('submitDataModal');
 }
 
-document.getElementById('submitDataForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const form = e.target;
-  const submitBtn = form.querySelector('button[type="submit"]');
-  const originalBtnText = submitBtn ? submitBtn.innerHTML : 'Submit to BPLO Admin';
-
-  const formData = new FormData(form);
+async function submitBarangayForm(event, endpoint, modal, refresh) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type="submit"]');
+  if (button.disabled) return;
+  const originalLabel = button.textContent;
+  const errorMessage = form.querySelector('[role=alert]');
+  errorMessage.textContent = '';
+  button.disabled = true;
+  button.textContent = 'Submitting…';
   try {
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.innerHTML = 'Submitting...';
-    }
-    const res = await fetch(api + '/submissions', { method: 'POST', body: formData });
-    let d;
-    const text = await res.text();
-    try {
-      d = JSON.parse(text);
-    } catch {
-      throw Error(res.ok ? 'Unexpected response format from server.' : `Server error (${res.status}): ${text.slice(0, 80)}`);
-    }
-
-    if (!res.ok) throw Error(d.error || 'Submission failed');
-    closeModal('submitDataModal');
+    const result = await req(api + endpoint, {
+      method: 'POST', headers: { Accept: 'application/json' }, body: new FormData(form)
+    });
+    closeModal(modal);
     form.reset();
-    toast(d.message || 'Data successfully submitted to BPLO.');
-    loadBarangayDataRequests();
+    toast(result.message);
+    refresh();
     loadOverview();
-  } catch (err) {
-    toast(err.message, true);
+  } catch (error) {
+    errorMessage.textContent = error.message;
   } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.innerHTML = originalBtnText;
-    }
+    button.disabled = false;
+    button.textContent = originalLabel;
   }
-};
+}
+
+document.getElementById('submitDataForm').onsubmit = event =>
+  submitBarangayForm(event, '/submissions', 'submitDataModal', loadBarangayDataRequests);
 
 async function downloadMasterlistTemplate() {
   try {
@@ -1021,7 +1034,7 @@ async function downloadMasterlistTemplate() {
 async function downloadSubmissionExcel(id) {
   try {
     toast('Generating Excel file...');
-    const res = await fetch(`/api/submissions/${id}/export-excel`, {
+    const res = await fetch(`${api}/submissions/${id}/export-excel`, {
       credentials: 'include'
     });
     if (!res.ok) {
@@ -1050,7 +1063,8 @@ async function loadBarangayPermitRenewals() {
     const d = await req(api + '/permit-renewals');
     document.getElementById('barangayRenewalsTable').innerHTML = d.renewals.length ? d.renewals.map(r => `
       <tr>
-        <td><b>Owner ID #${r.ownerId}</b></td>
+        <td><b>${esc(r.owner?.fullName || 'Owner account unavailable')}</b>
+          ${r.owner?.boardingHouseName ? `<p class="text-xs text-slate-600">${esc(r.owner.boardingHouseName)}</p>` : ''}</td>
         <td>${esc(r.permitNumber || '—')}</td>
         <td>${esc(r.currentExpirationDate || '—')}</td>
         <td>${esc(r.requestedRenewalDate || '—')}</td>
@@ -1064,47 +1078,27 @@ async function loadBarangayPermitRenewals() {
 }
 
 async function openEndorseRenewalModal() {
-  const houses = await req(api + '/houses');
-  const sel = document.getElementById('renewalOwnerSelect');
-  sel.innerHTML = houses.data.map(h => `<option value="${h.id}">${esc(h.boardingHouseName)} (${esc(h.fullName)})</option>`).join('');
-  openModal('endorseRenewalModal');
+  try {
+    const { owners, permitAlerts } = await req(api + '/permit-renewals');
+    const form = document.getElementById('endorseRenewalForm');
+    form.reset();
+    form.querySelector('[role=alert]').textContent = '';
+    const select = form.elements.ownerId;
+    select.replaceChildren(new Option('Select an owner', ''), ...owners.map(owner =>
+      new Option([owner.fullName, owner.boardingHouseName].filter(Boolean).join(' · '), owner.id)));
+    select.onchange = () => {
+      const permit = permitAlerts.filter(record => String(record.ownerId) === select.value).at(-1);
+      form.elements.permitNumber.value = permit?.permitNumber || '';
+      form.elements.currentExpirationDate.value = permit?.expirationDate || '';
+    };
+    form.querySelector('button[type=submit]').disabled = !owners.length;
+    if (!owners.length) form.querySelector('[role=alert]').textContent = 'No eligible owner accounts in this barangay.';
+    openModal('endorseRenewalModal');
+  } catch (error) { toast(error.message, true); }
 }
 
-document.getElementById('endorseRenewalForm').onsubmit = async (e) => {
-  e.preventDefault();
-  const form = e.target;
-  const submitBtn = form.querySelector('button[type="submit"]');
-  const originalBtnText = submitBtn ? submitBtn.innerHTML : 'Endorse to BPLO';
-
-  const formData = new FormData(form);
-  try {
-    if (submitBtn) {
-      submitBtn.disabled = true;
-      submitBtn.innerHTML = 'Submitting...';
-    }
-    const res = await fetch(api + '/permit-renewals', { method: 'POST', body: formData });
-    let d;
-    const text = await res.text();
-    try {
-      d = JSON.parse(text);
-    } catch {
-      throw Error(res.ok ? 'Unexpected response format from server.' : `Server error (${res.status})`);
-    }
-
-    if (!res.ok) throw Error(d.error || 'Endorsement failed');
-    closeModal('endorseRenewalModal');
-    form.reset();
-    toast(d.message || 'Permit renewal endorsed to BPLO.');
-    loadBarangayPermitRenewals();
-  } catch (err) {
-    toast(err.message, true);
-  } finally {
-    if (submitBtn) {
-      submitBtn.disabled = false;
-      submitBtn.innerHTML = originalBtnText;
-    }
-  }
-};
+document.getElementById('endorseRenewalForm').onsubmit = event =>
+  submitBarangayForm(event, '/permit-renewals', 'endorseRenewalModal', loadBarangayPermitRenewals);
 
 // 4. APPLICATIONS
 function loadPermitMonitoring() {

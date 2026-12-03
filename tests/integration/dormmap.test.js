@@ -20,7 +20,8 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
   const { migrateSchema, closeDatabase } = await import('../../services/schemaService.js');
   const { User } = await import('../../models/userModel.js');
   const { BoardingHouse, BoardingHouseReview, OwnerRoom, OwnerTenant, OwnerGallery, OwnerInquiry } = await import('../../models/ownerModels.js');
-  const { Barangay, BploDataRequest, BusinessPermit, EducationalInstitution, BarangayNotification } = await import('../../models/adminModels.js');
+  const { Barangay, BploDataRequest, BploDataSubmission, BploPermitRenewal, BusinessPermit,
+    EducationalInstitution, BarangayNotification } = await import('../../models/adminModels.js');
   const { TenantApplication } = await import('../../models/tenantModels.js');
   const { OwnerPayment } = await import('../../models/ownerModels.js');
   const { Payment, PaymentReceipt, PaymentWebhook, PaymentAuditLog } = await import('../../models/paymentModels.js');
@@ -577,6 +578,111 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         assert.ok(response.status < 500, `BPLO ${path}: ${await response.clone().text()}`);
       }
     });
+    await t.test('owner and barangay permit renewals reach BPLO without partial writes or duplicate requests', async testCase => {
+      const local = await User.create({ fullName: 'Renewal Owner', email: `renewal-${suffix}@example.test`,
+        password, accountType: 'boarding_house_owner', emailVerified: true, barangay: official.barangay,
+        boardingHouseName: 'Renewal Dorm', mapPin: 'Lat 12.77, Lon 121.48' });
+      ids.push(local.id);
+      const existingNumber = `PERMIT-IN-USE-${suffix}`;
+      const foreignPermit = await BusinessPermit.create({ ownerId: pending.id, permitNumber: existingNumber,
+        status: 'active', expirationDate: '2028-01-01' });
+      testCase.after(async () => {
+        await foreignPermit.destroy();
+        await BusinessPermit.destroy({ where: { ownerId: local.id } });
+        await BploPermitRenewal.destroy({ where: { ownerId: local.id } });
+      });
+      const ownerCookie = await login(local.email), officialCookie = await login(official.email), adminCookie = await login(admin.email);
+      const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const renewalPath = '/owner-dashboard/api/permit/request-renewal';
+      const submit = fields => request(renewalPath, ownerCookie, json('POST', fields));
+      assert.equal((await submit({ permitNumber: existingNumber })).status, 409);
+      assert.equal((await submit({ requestedRenewalDate: '2027-02-30' })).status, 422);
+      assert.equal(await BusinessPermit.count({ where: { ownerId: local.id } }), 0);
+      const filed = await Promise.all([submit({ notes: 'Please review.' }), submit({ notes: 'Duplicate click' })]);
+      assert.deepEqual(filed.map(response => response.status).sort(), [200, 409]);
+      const { data: renewal } = await filed.find(response => response.ok).json();
+      const barangayPath = '/barangay-dashboard/api/permit-renewals';
+      const list = async () => (await (await request(barangayPath, officialCookie)).json()).renewals;
+      assert.equal((await list()).find(row => row.id === renewal.id).owner.fullName, local.fullName);
+      const reviewPath = id => `/admin/api/permit-renewals/${id}/review`;
+      const duplicate = await request(reviewPath(renewal.id), adminCookie, json('PATCH', {
+        action: 'approve', newPermitNumber: existingNumber, newExpirationDate: '2028-01-01'
+      }));
+      assert.equal(duplicate.status, 409);
+      assert.equal((await BploPermitRenewal.findByPk(renewal.id)).status, 'forwarded_to_bplo');
+      assert.equal((await request(reviewPath(renewal.id), adminCookie, json('PATCH', { action: 'revision', bploNotes: 'Attach current permit.' }))).status, 200);
+      const ownerStatus = await (await request('/owner-dashboard/api/permit', ownerCookie)).json();
+      assert.deepEqual(ownerStatus.latestReview, { status: 'revision_required', remarks: 'Attach current permit.' });
+
+      const pdf = new Blob(['%PDF-1.4\nPermit renewal attachment'], { type: 'application/pdf' });
+      const endorsement = new FormData();
+      endorsement.set('ownerId', local.id);
+      endorsement.set('requestedRenewalDate', '2028-01-01');
+      endorsement.set('renewalDocument', pdf, 'renewal.pdf');
+      const forwarded = await request(barangayPath, officialCookie, { method: 'POST', body: endorsement });
+      assert.equal(forwarded.status, 201, await forwarded.clone().text());
+      const { data: endorsed } = await forwarded.json();
+      const attachment = await request(endorsed.documents.uploadedDocument, adminCookie);
+      assert.equal(attachment.status, 200);
+      assert.equal(await attachment.text(), await pdf.text());
+      assert.equal((await request(endorsed.documents.uploadedDocument, cookie)).status, 404);
+      assert.equal((await list()).find(row => row.id === endorsed.id).owner.boardingHouseName, local.boardingHouseName);
+      const approved = await request(reviewPath(endorsed.id), adminCookie, json('PATCH', { action: 'approve' }));
+      assert.equal(approved.status, 200, await approved.clone().text());
+      const permit = await BusinessPermit.findOne({ where: { ownerId: local.id } });
+      assert.equal(permit.status, 'active');
+      assert.equal(permit.expirationDate, '2028-01-01');
+      const next = await submit({ permitNumber: permit.permitNumber });
+      assert.equal(next.status, 200);
+      const { data: nextRenewal } = await next.json();
+      const rejected = await request(reviewPath(nextRenewal.id), adminCookie, json('PATCH', { action: 'reject' }));
+      assert.equal(rejected.status, 200);
+      assert.equal((await permit.reload()).status, 'active');
+    });
+
+    await t.test("barangay submissions send uploaded and generated files to BPLO and preserve revised versions", async testCase => {
+      const officialCookie = await login(official.email), adminCookie = await login(admin.email);
+      const endpoint = '/barangay-dashboard/api/submissions';
+      const title = `Barangay's "Signed" Report ${suffix}`;
+      testCase.after(() => BploDataSubmission.destroy({ where: { submittedBy: official.id, title } }));
+      const upload = (previous, filename, content) => {
+        const body = new FormData();
+        body.set('title', title);
+        if (previous) body.set('previousSubmissionId', previous);
+        if (filename) body.set('submissionFile', new Blob([content], { type: 'application/pdf' }), filename);
+        return request(endpoint, officialCookie, { method: 'POST', body });
+      };
+      assert.equal((await upload(null, 'invalid.exe', 'invalid')).status, 422);
+      assert.equal((await upload(null, 'empty.pdf', '')).status, 422);
+      const content = '%PDF-1.4\nBarangay submission';
+      const submitted = await upload(null, 'signed.pdf', content);
+      assert.equal(submitted.status, 201, await submitted.clone().text());
+      const { data: original } = await submitted.json();
+      const adminDetails = `/admin/api/submissions/${original.id}`;
+      const detail = await (await request(adminDetails, adminCookie)).json();
+      assert.equal(detail.submission.fileFormat, 'pdf');
+      assert.equal(await (await request(detail.submission.fileUrl, adminCookie)).text(), content);
+      assert.equal((await request(detail.submission.fileUrl, cookie)).status, 404);
+      assert.equal((await request(adminDetails + '/review', adminCookie, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'revision', adminRemarks: 'Attach the completed masterlist.' })
+      })).status, 200);
+      const resubmitted = await upload(original.id);
+      assert.equal(resubmitted.status, 201, await resubmitted.clone().text());
+      const { data: generated } = await resubmitted.json();
+      assert.equal(generated.version, 2);
+      assert.equal(generated.previousSubmissionId, original.id);
+      assert.equal(generated.fileFormat, 'xlsx');
+      const exportRoute = await request(`${endpoint}/${generated.id}/export-excel`, officialCookie);
+      assert.equal(exportRoute.status, 302);
+      assert.equal(exportRoute.headers.get('location'), generated.fileUrl);
+      const ExcelJS = (await import('exceljs')).default;
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(await (await request(generated.fileUrl, adminCookie)).arrayBuffer());
+      assert.ok(workbook.worksheets.length);
+      assert.equal((await upload(original.id)).status, 409);
+    });
+
     await t.test('room offers consume a slot only on tenant confirmation and cannot overbook', async testCase => {
       const offeredRoom = await saveRoom(owner.id, null, { boardingHouseId: house.id, roomNumber: 'Offered', capacity: 1, rentalPrice: 0 });
       const originalHouse = { address: house.address, declaredRooms: house.declaredRooms };
