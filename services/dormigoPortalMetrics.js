@@ -1,20 +1,21 @@
 import { isRequestTargeted } from './dataRequestTargets.js';
 import { Op } from 'sequelize';
 import { User } from '../models/userModel.js';
-import { BusinessPermit, BploDataRequest, BploDataSubmission, BploPermitRenewal } from '../models/adminModels.js';
-import { OwnerInquiry, OwnerPayment, OwnerRoom, OwnerTenant } from '../models/ownerModels.js';
+import { BploDataRequest, BploDataSubmission, BploPermitRenewal } from '../models/adminModels.js';
+import { BoardingHouse, OwnerInquiry, OwnerPayment, OwnerRoom, OwnerTenant } from '../models/ownerModels.js';
 import { TenantApplication } from '../models/tenantModels.js';
-import { barangayInventoryOwners, inventorySummary, municipalInventory, ownerRoomCounts } from './inventorySummaryService.js';
+import { barangayInventoryOwners, currentOwnerRoomWhere, currentOwnerTenancyWhere,
+  inventorySummary, municipalInventory, ownerRoomCounts } from './inventorySummaryService.js';
+import { currentAccountTotals, municipalCardCounts, municipalPermitTotals, municipalSubmissionTotals } from './adminOverviewService.js';
 import { groupIncome, incomeEntries } from './incomeReport.js';
-import { approvedReservations } from './ownerIncomeRecords.js';
-import { awaitingBploOwnerStatuses, submittedOwnerWhere } from './registrationPolicy.js';
+import { approvedReservations, ownerPaymentCounts } from './ownerIncomeRecords.js';
 import { periodStart, reportDay, shiftReportDay } from './reportCalendar.js';
 
 const integer = new Intl.NumberFormat('en-PH');
 const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 
 const ownerRooms = async ({ userId }) => ownerRoomCounts(await OwnerRoom.findAll({
-  where: { ownerId: userId }, attributes: ['status', 'availableSlots'], raw: true
+  where: currentOwnerRoomWhere(userId), attributes: ['status', 'availableSlots'], raw: true
 }));
 const barangayInventory = async ({ barangay }) => inventorySummary(await barangayInventoryOwners(barangay), { barangay });
 
@@ -39,14 +40,19 @@ function ownerCollections(previousMonth) {
   };
 }
 
+const ownerPayments = async userId => ownerPaymentCounts(await OwnerPayment.findAll({ where: { ownerId: userId }, raw: true }));
+
 const owner = {
-  ...inventoryMetrics(ownerRooms, ({ userId }) => OwnerTenant.count({ where: { ownerId: userId, status: 'active' } })),
+  ...inventoryMetrics(ownerRooms, ({ userId }) => OwnerTenant.count({ where: currentOwnerTenancyWhere(userId) })),
+  houses: { label: 'Recorded properties and branches', read: ({ userId }) => BoardingHouse.count({ where: { ownerId: userId } }) },
   inquiries: { label: 'Pending inquiries', read: ({ userId }) => OwnerInquiry.count({
     where: { ownerId: userId, status: 'new', isArchived: false }
   }) },
   pendingApplications: { label: 'Pending rental applications', read: ({ userId }) => TenantApplication.count({
     where: { ownerId: userId, status: 'pending_owner' }
   }) },
+  pendingPayments: { label: 'Pending rent payments', read: async ({ userId }) => (await ownerPayments(userId)).pendingPayments },
+  overduePayments: { label: 'Overdue rent payments', read: async ({ userId }) => (await ownerPayments(userId)).overduePayments },
   monthlyCollections: { label: 'Confirmed rent and reservation collections this month', read: ownerCollections(false), format: peso },
   previousMonthlyCollections: { label: 'Confirmed rent and reservation collections last month', read: ownerCollections(true), format: peso }
 };
@@ -71,29 +77,34 @@ const barangay = {
 };
 
 const bploInventory = scope => scope?.barangay ? barangayInventory(scope) : municipalInventory();
+const accountRoleCount = role => async () => (await currentAccountTotals()).byRole[role] ?? 0;
 
 const bplo = {
   ...Object.fromEntries(Object.entries(inventoryMetrics(bploInventory, async scope => (await bploInventory(scope)).tenants))
     .map(([key, metric]) => [key, { ...metric, byBarangay: true }])),
   houses: { label: 'Recorded boarding houses and branches', byBarangay: true, read: async scope => (await bploInventory(scope)).houses },
   activeHouses: { label: 'Active boarding houses and branches', read: async () => (await municipalInventory()).activeHouses },
-  owners: { label: 'Registered owner accounts with submitted property details', read: () => User.count({ where: submittedOwnerWhere }) },
-  clients: { label: 'Tenant and owner accounts on record', read: () => User.count({
-    where: { accountType: { [Op.in]: ['tenant', 'boarding_house_owner'] }, isArchived: false }
-  }) },
-  pendingApplications: { label: 'Pending owner applications', read: () => User.count({
-    where: { ...submittedOwnerWhere, applicationStatus: { [Op.in]: ['pending', 'revision_requested', ...awaitingBploOwnerStatuses] } }
-  }) },
-  expiredPermits: { label: 'Expired business permits', read: () => BusinessPermit.count({
-    where: { expirationDate: { [Op.lt]: reportDay() } }
-  }) },
-  pendingRenewals: { label: 'Permit renewal requests pending review', read: () => BploPermitRenewal.count({
-    where: { status: { [Op.in]: ['pending_barangay', 'barangay_approved', 'forwarded_to_bplo'] } }
-  }) },
-  activeRequests: { label: 'Active BPLO data requests', read: () => BploDataRequest.count({ where: { status: 'active' } }) },
-  pendingSubmissions: { label: 'Pending barangay submissions', read: () => BploDataSubmission.count({
-    where: { status: { [Op.in]: ['submitted', 'under_review', 'revision_requested'] } }
-  }) }
+  owners: { label: 'Registered owners', read: async () => (await municipalInventory()).registeredOwners },
+  accountTotal: { label: 'Registered accounts', read: async () => (await currentAccountTotals()).total },
+  tenantAccounts: { label: 'Tenant accounts', read: accountRoleCount('tenant') },
+  ownerAccounts: { label: 'Boarding house owner accounts', read: accountRoleCount('boarding_house_owner') },
+  officialAccounts: { label: 'Barangay official accounts', read: accountRoleCount('barangay') },
+  superAdmins: { label: 'Super admin accounts', read: accountRoleCount('super_admin') },
+  bploAdmins: { label: 'BPLO admin accounts', read: accountRoleCount('bplo_admin') },
+  clients: { label: 'Tenant and owner accounts on record', read: async () => {
+    const { byRole } = await currentAccountTotals();
+    return (byRole.tenant ?? 0) + (byRole.boarding_house_owner ?? 0);
+  } },
+  barangays: { label: 'Barangays with an approved active official', read: () => municipalCardCounts.barangays() },
+  pendingApplications: { label: 'Pending owner applications', read: () => municipalCardCounts.pendingOwners() },
+  permits: { label: 'Business permits', read: async () => (await municipalPermitTotals()).permits },
+  expiredPermits: { label: 'Expired business permits', read: async () => (await municipalPermitTotals()).expiredPermits },
+  expiringPermits: { label: 'Business permits expiring in 30 days', read: async () => (await municipalPermitTotals()).expiringPermits },
+  pendingRenewals: { label: 'Permit renewal requests pending review', read: () => municipalCardCounts.pendingRenewals() },
+  activeRequests: { label: 'Active BPLO data requests', read: () => municipalCardCounts.activeRequests() },
+  pendingSubmissions: { label: 'Pending barangay submissions', read: async () => (await municipalSubmissionTotals()).pendingSubmissions },
+  approvedSubmissions: { label: 'Approved reports', read: async () => (await municipalSubmissionTotals()).approvedSubmissions },
+  approvedReservationsThisMonth: { label: 'Approved reservations this month', read: () => municipalCardCounts.approvedReservationsThisMonth() }
 };
 
 const metrics = new Map([['owner', owner], ['barangay', barangay], ['bplo', bplo]]);

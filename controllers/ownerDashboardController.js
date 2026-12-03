@@ -2,8 +2,8 @@ import { listingRentUpdates } from '../services/listingRentRates.js';
 import { chatContacts, chatContent, conversationPair, createChatMessage } from '../services/chatMessages.js';
 import { paidCorrectionTarget } from '../services/paidPaymentCorrection.js';
 import { PaymentAuditLog } from '../models/paymentModels.js';
-import { approvedReservations } from '../services/ownerIncomeRecords.js';
-import { ownerRoomCounts } from '../services/inventorySummaryService.js';
+import { approvedReservations, ownerPaymentCounts } from '../services/ownerIncomeRecords.js';
+import { currentOwnerRoomWhere, currentOwnerTenancyWhere, ownerRoomCounts } from '../services/inventorySummaryService.js';
 import { activityPage } from '../services/logPagination.js';
 import { groupIncome, incomeAnalytics, incomeEntries } from '../services/incomeReport.js';
 import { isReportDay } from '../services/reportCalendar.js';
@@ -25,6 +25,7 @@ import { createWalkInTenant, editWalkInPassword } from '../services/walkInTenant
 import { hasApprovedBarangay } from '../services/registrationPolicy.js';
 import { Op, fn, col, literal } from 'sequelize';
 import { User } from '../models/userModel.js';
+import { SavedDorm } from '../models/savedDormModel.js';
 import { BusinessPermit, AdminAuditLog, Announcement, BarangayNotification, BploPermitRenewal } from '../models/adminModels.js';
 import {
   BoardingHouse, OwnerRoom, OwnerTenant, OwnerPayment, OwnerInquiry,
@@ -95,12 +96,11 @@ export const overview = async (req, res, next) => {
   try {
     const id = oid(req);
     const today = new Date();
-    const next30 = new Date(); next30.setDate(today.getDate() + 30);
 
     const [owner, rooms, tenants, payments, permit, notifications, inquiries, messages, reservations] = await Promise.all([
       User.findByPk(id, { attributes: ['boardingHouseName', 'barangay', 'applicationStatus', 'roomsAvailable', 'occupiedRooms'] }),
-      OwnerRoom.findAll({ where: { ownerId: id } }),
-      OwnerTenant.findAll({ where: { ownerId: id, status: 'active' } }),
+      OwnerRoom.findAll({ where: currentOwnerRoomWhere(id) }),
+      OwnerTenant.count({ where: currentOwnerTenancyWhere(id) }),
       OwnerPayment.findAll({ where: { ownerId: id } }),
       BusinessPermit.findOne({ where: { ownerId: id }, order: [['createdAt', 'DESC']] }),
       OwnerNotification.count({ where: { ownerId: id, isRead: false } }),
@@ -113,8 +113,7 @@ export const overview = async (req, res, next) => {
     const income = groupIncome(incomeEntries(payments, reservations));
     const currentMonth = manilaToday().slice(0, 7);
     const monthlyIncome = income.get(currentMonth) || 0;
-    const pendingPayments = payments.filter(p => p.status === 'pending').length;
-    const overduePayments = payments.filter(p => rentBillOutstanding(p) > 0 && new Date(p.dueDate) < today).length;
+    const { pendingPayments, overduePayments } = ownerPaymentCounts(payments);
     const permitDaysLeft = permit?.expirationDate ? Math.ceil((new Date(permit.expirationDate) - today) / 86400000) : null;
 
     // Count pending tenant applications (tenants who selected this BH but not yet accepted)
@@ -147,7 +146,7 @@ export const overview = async (req, res, next) => {
     res.json({
       cards: {
         totalRooms, availableRooms, occupiedRooms,
-        totalTenants: tenants.length,
+        totalTenants: tenants,
         monthlyIncome,
         pendingInquiries: inquiries,
         pendingApplications,
@@ -331,6 +330,11 @@ export const deleteBoardingHouse = async (req, res, next) => {
       if (!house) fail('Boarding house not found.', 404);
       if (house.isPrimary) fail('Cannot delete the primary boarding house.');
       if (await OwnerRoom.count({ where: { ownerId, boardingHouseId: house.id }, transaction }) || await OwnerPayment.count({ where: { ownerId, boardingHouseId: house.id }, transaction }) || await TenantApplication.count({ where: { ownerId, boardingHouseId: house.id }, transaction })) fail('This property has room or application history and cannot be deleted.', 409);
+      const listingKey = `bh-${house.id}`;
+      await SavedDorm.destroy({ where: { listingKey }, transaction });
+      await User.update({ selectedBoardingHouse: null }, {
+        where: { accountType: 'tenant', selectedBoardingHouse: listingKey }, transaction
+      });
       await OwnerGallery.destroy({ where: { ownerId, boardingHouseId: house.id }, transaction });
       await house.destroy({ transaction });
     });

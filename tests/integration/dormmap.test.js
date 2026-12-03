@@ -20,7 +20,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
   const { migrateSchema, closeDatabase } = await import('../../services/schemaService.js');
   const { User } = await import('../../models/userModel.js');
   const { BoardingHouse, BoardingHouseReview, OwnerRoom, OwnerTenant, OwnerGallery, OwnerInquiry } = await import('../../models/ownerModels.js');
-  const { Barangay, BploDataRequest, EducationalInstitution, BarangayNotification } = await import('../../models/adminModels.js');
+  const { Barangay, BploDataRequest, BusinessPermit, EducationalInstitution, BarangayNotification } = await import('../../models/adminModels.js');
   const { TenantApplication } = await import('../../models/tenantModels.js');
   const { OwnerPayment } = await import('../../models/ownerModels.js');
   const { Payment, PaymentReceipt, PaymentWebhook, PaymentAuditLog } = await import('../../models/paymentModels.js');
@@ -144,6 +144,93 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
     });
     await start();
     const cookie = await login(tenant.email);
+    await t.test('admin totals and bilingual Dormigo answers read current accounts, properties, stays and permits', async () => {
+      const adminCookie = await login(admin.email);
+      await owner.reload();
+      const ownerProfile = { boardingHouseName: owner.boardingHouseName, mapPin: owner.mapPin };
+      const overview = async () => {
+        const response = await request('/admin/api/overview', adminCookie);
+        assert.equal(response.status, 200, await response.clone().text());
+        assert.match(response.headers.get('cache-control'), /no-store/);
+        return response.json();
+      };
+      const ask = async (message, session) => {
+        const response = await request('/api/dormigo/portal-chat', session, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message })
+        });
+        assert.equal(response.status, 200, await response.clone().text());
+        return (await response.json()).data.reply;
+      };
+      const before = await overview();
+      const people = await User.bulkCreate([
+        { fullName: 'Independent tenant account', email: `independent-${suffix}@example.test`, password, accountType: 'tenant' },
+        { fullName: 'Archived tenant account', email: `archived-${suffix}@example.test`, password, accountType: 'tenant', isArchived: true },
+        { fullName: 'Active official', email: `active-official-${suffix}@example.test`, password, accountType: 'barangay', barangay: 'Likuan' },
+        { fullName: 'Second official', email: `duplicate-official-${suffix}@example.test`, password, accountType: 'barangay', barangay: 'Likuan' }
+      ]);
+      ids.push(...people.map(person => person.id));
+      const [independent, archived] = people;
+      const branch = await BoardingHouse.create({ ownerId: owner.id, name: 'Temporary approved branch', barangay: 'Likuan' });
+      const draft = await BoardingHouse.create({ ownerId: owner.id, name: 'Pending branch', barangay: 'Likuan', approvalStatus: 'pending' });
+      const draftRoom = await OwnerRoom.create({ ownerId: owner.id, boardingHouseId: draft.id, roomNumber: 'Draft' });
+      const orphan = await OwnerRoom.create({ ownerId: owner.id, boardingHouseId: 99999999, roomNumber: 'Orphan' });
+      const residents = await OwnerTenant.bulkCreate([
+        { fullName: 'Current household', ownerId: owner.id, roomId: room.id, tenantUserId: second.id, occupantCount: 3 },
+        { fullName: 'Invalid deleted branch stay', ownerId: owner.id, roomId: orphan.id, occupantCount: 5 },
+        { fullName: 'Archived tenant stay', ownerId: owner.id, roomId: room.id, tenantUserId: archived.id, occupantCount: 5 }
+      ]);
+      const { reportDay, shiftReportDay } = await import('../../services/reportCalendar.js');
+      const today = reportDay();
+      const permits = await BusinessPermit.bulkCreate([
+        { status: 'active', expirationDate: today },
+        { status: 'renewal_requested', expirationDate: shiftReportDay(today, -1) },
+        { status: 'rejected', expirationDate: shiftReportDay(today, -1) }
+      ].map((value, index) => ({ ...value, permitNumber: `Count-${suffix}-${index}`, ownerId: owner.id })));
+      const saved = await SavedDorm.create({ tenantId: independent.id, listingKey: `bh-${branch.id}` });
+      try {
+        const actual = await overview();
+        assert.equal(actual.registrations.total, before.registrations.total + 3);
+        assert.equal(actual.registrations.byRole.tenant, before.registrations.byRole.tenant + 1);
+        assert.equal(actual.cards.barangays, before.cards.barangays + 1);
+        assert.equal(actual.cards.houses, before.cards.houses + 2);
+        assert.equal(actual.cards.activeHouses, before.cards.activeHouses + 1);
+        assert.equal(actual.cards.availableRooms, before.cards.availableRooms);
+        assert.equal(actual.cards.tenants, before.cards.tenants + 3);
+        assert.equal(actual.cards.occupiedRooms, before.cards.occupiedRooms + 1);
+        assert.equal(actual.cards.permits, before.cards.permits + 3);
+        assert.equal(actual.cards.expiredPermits, before.cards.expiredPermits + 1);
+        assert.equal(actual.cards.expiringPermits, before.cards.expiringPermits + 1);
+        assert.equal(Object.hasOwn(actual.cards, 'reservationCollections'), false);
+        assert.equal(actual.charts.permitStatus.reduce((sum, row) => sum + Number(row.count), 0), actual.cards.permits);
+        const analytics = await (await request('/admin/api/registration-analytics?role=tenant&search=' + suffix, adminCookie)).json();
+        assert.ok(analytics.accounts.some(account => account.id === independent.id && !account.barangay));
+        assert.ok(analytics.accounts.every(account => account.id !== archived.id));
+        assert.equal(await ask('How many tenant accounts are there?', adminCookie), `**Tenant accounts**: ${actual.registrations.byRole.tenant}.`);
+        assert.equal(await ask('Ilan ang kasalukuyang nangungupahan?', adminCookie), `**Active tenants**: ${actual.cards.tenants}.`);
+        await owner.update({ boardingHouseName: house.name, mapPin: 'Lat 12.77, Lon 121.48' });
+        const ownerCookie = await login(owner.email);
+        const ownerOverview = await request('/owner-dashboard/api/overview', ownerCookie);
+        assert.equal(ownerOverview.status, 200, await ownerOverview.clone().text());
+        const ownerReport = await ownerOverview.json();
+        assert.equal(await ask('Ilan pa ang bakanteng kwarto ko?', ownerCookie), `**Available rooms**: ${ownerReport.cards.availableRooms}.`);
+        assert.equal(await ask('How many active tenants?', ownerCookie), `**Active tenants**: ${ownerReport.cards.totalTenants}.`);
+        await independent.update({ selectedBoardingHouse: saved.listingKey });
+        const removed = await request(`/owner-dashboard/api/boarding-houses/${branch.id}`, ownerCookie, { method: 'DELETE' });
+        assert.equal(removed.status, 200, await removed.clone().text());
+        assert.equal(await BoardingHouse.findByPk(branch.id), null);
+        assert.equal(await SavedDorm.findByPk(saved.id), null);
+        assert.equal((await independent.reload()).selectedBoardingHouse, null);
+        await independent.destroy();
+        const next = await overview();
+        assert.equal(next.cards.activeHouses, actual.cards.activeHouses - 1);
+        assert.equal(next.cards.houses, actual.cards.houses - 1);
+        assert.equal(next.registrations.total, actual.registrations.total - 1);
+        assert.equal(next.registrations.byRole.tenant, actual.registrations.byRole.tenant - 1);
+      } finally {
+        await owner.update(ownerProfile);
+        for (const record of [...residents, orphan, draftRoom, draft, branch, ...permits, ...people]) await record.destroy();
+      }
+    });
     await t.test('health, login and template render work', async () => {
       assert.equal((await request('/healthz')).status, 200);
       const response = await request('/tenant-dashboard', cookie);
@@ -582,6 +669,9 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const selected = second.selectedBoardingHouse;
       await second.update({ selectedBoardingHouse: saved.listingKey });
       const officialCookie = await login(official.email);
+      const adminCookie = await login(admin.email);
+      const readOverview = async () => (await request('/admin/api/overview', adminCookie)).json();
+      const before = await readOverview();
       const path = id => `/barangay-dashboard/api/houses/${id}/suspended-owner`;
       const remove = (id, account, confirmation = 'Leomar Alido') => request(path(id), account, {
         method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmation })
@@ -601,6 +691,11 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         assert.ok(await User.findByPk(decoy.id));
         assert.ok(await BoardingHouse.findByPk(otherHouse.id));
         assert.equal((await User.findByPk(second.id)).selectedBoardingHouse, null);
+        const after = await readOverview();
+        assert.equal(after.registrations.total, before.registrations.total - 1);
+        assert.equal(after.registrations.byRole.boarding_house_owner, before.registrations.byRole.boarding_house_owner - 1);
+        assert.equal(after.cards.houses, before.cards.houses - 1);
+        assert.equal(after.cards.activeHouses, before.cards.activeHouses);
       } finally { await User.update({ selectedBoardingHouse: selected }, { where: { id: second.id } }); }
     });
     await t.test('concurrent inquiries create one application per tenant and owner', async () => {

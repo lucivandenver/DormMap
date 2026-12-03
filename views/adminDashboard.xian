@@ -1020,14 +1020,14 @@ async function loadRegistrationAnalytics(requestedPage = 1) {
   registrationPageLabel.textContent = '';
   registrationPrevious.disabled = registrationNext.disabled = true;
   try {
-    const data = await request(api + '/registration-analytics?' + filters);
+    const data = await request(api + '/registration-analytics?' + filters, { cache: 'no-store' });
     if (sequence !== registrationRequest) return;
     if (data.page > data.pages) return loadRegistrationAnalytics(data.pages);
     registrationPage = data.page;
     document.getElementById('registrationPaging').classList.toggle('hidden', data.pages <= 1);
     registrationStatus.textContent = data.total ? '' : 'No accounts match these filters.';
     registrationRows.innerHTML = data.accounts.map(row => {
-      const status = row.isArchived ? 'Archived' : row.isSuspended ? 'Suspended' : 'Registered';
+      const status = row.isSuspended ? 'Suspended' : 'Registered';
       const role = row.accountType === 'tenant' ? 'Tenant account' : registrationRoleLabels.get(row.accountType) || row.accountType;
       const cells = [row.fullName, row.email, role, row.barangay, registrationDateFormat.format(new Date(row.createdAt)), status];
       return '<tr>' + cells.map(value => '<td>' + esc(value || '—') + '</td>').join('') + '</tr>';
@@ -1058,9 +1058,12 @@ function renderOverviewRegistrations(registrations, format, renderChart) {
 }
 
 // 1. OVERVIEW
+let overviewRequest = 0;
 async function loadOverview() {
+  const requestId = ++overviewRequest;
   try {
-    const d = await request(api + '/overview');
+    const d = await request(api + '/overview', { cache: 'no-store' });
+    if (requestId !== overviewRequest) return;
     const metricConfigs = {
       barangays: {
         label: 'Active Barangays',
@@ -1092,10 +1095,6 @@ async function loadOverview() {
       },
       approvedReservationsThisMonth: {
         label: 'Approved reservations this month', icon: '<i class="fa-regular fa-calendar-check" aria-hidden="true"></i>'
-      },
-      reservationCollections: {
-        label: 'Reservation collections this month', icon: '₱',
-        format: value => new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' }).format(value)
       },
       pendingRenewals: {
         label: 'Pending Renewals',
@@ -1140,7 +1139,7 @@ async function loadOverview() {
         icon: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${registrationIcons[key]}</svg>`
       })),
       ...Object.entries(metricConfigs).map(([key, config]) => ({
-        ...config, value: config.format ? config.format(d.cards[key] ?? 0) : d.cards[key] ?? 0
+        ...config, value: Number(d.cards[key]).toLocaleString('en-PH')
       }))
     ];
     document.getElementById('metricCards').innerHTML = cards.map(cfg => `
@@ -1177,7 +1176,9 @@ async function loadOverview() {
         <span class="text-[10px] text-slate-400">${new Date(x.createdAt).toLocaleString()}</span>
       </div>
     `).join('') : '<p class="py-4 text-sm text-slate-500">No administrative activity recorded yet.</p>';
-  } catch (e) { toast(e.message, true); }
+  } catch (e) {
+    if (requestId === overviewRequest) toast(e.message, true);
+  }
 }
 
 // ==========================================

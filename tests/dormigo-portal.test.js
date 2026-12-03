@@ -56,15 +56,42 @@ test('owner counts use the authenticated owner ID and ignore submitted role and 
   assert.equal(result.status, 200);
   assert.equal(result.data.data.reply, '**Total rooms**: 2.');
   assert.deepEqual(result.data.data.actionCards, []);
-  assert.deepEqual(rooms.mock.calls[0].arguments[0].where, { ownerId: 12 });
+  assert.equal(rooms.mock.calls[0].arguments[0].where.ownerId, 12);
   assert.equal(lookup.mock.calls[0].arguments[0], 12);
 
   const clients = await request({ userId: 12 }, { ...body, message: 'Ilan na ang total client ko?' });
   assert.equal(clients.data.data.reply, '**Active tenants**: 6.');
-  assert.deepEqual(tenants.mock.calls[0].arguments[0].where, { ownerId: 12, status: 'active' });
+  assert.equal(tenants.mock.calls[0].arguments[0].where.ownerId, 12);
 
   lookup.mock.mockImplementation(async () => ({ ...account, applicationStatus: 'pending' }));
   assert.equal((await request({ userId: 12 }, body)).status, 403);
+});
+
+test('English and Filipino count questions pick the same live metric without the language model', async () => {
+  const cases = [
+    ['bplo_admin', 'Registered accounts', 'How many registered accounts do we have?', 'Ilang account ang nakarehistro sa system?'],
+    ['bplo_admin', 'Tenant accounts', 'How many tenant accounts are there?', 'Ilan na po ang tenants na nakarehistro?'],
+    ['bplo_admin', 'Active tenants', 'How many active tenants are there?', 'Ilan ang kasalukuyang nangungupahan?'],
+    ['bplo_admin', 'Registered owners', 'How many registered owners?', 'Ilan ang rehistradong owners?'],
+    ['bplo_admin', 'Business permits expiring in 30 days', 'How many permits expire within the next 30 days?', 'Ilan ang permit na mag-e-expire sa susunod na 30 araw?'],
+    ['bplo_admin', 'Approved reservations this month', 'How many approved reservations this month?', 'Ilang reservation ang na-approve ngayong buwan?'],
+    ['boarding_house_owner', 'Available rooms', 'How many rooms are available?', 'Ilang kwarto ko po ang bakante ngayon?'],
+    ['boarding_house_owner', 'Pending rental applications', 'How many pending rental applications?', 'Ilan ang application na pending?'],
+    ['boarding_house_owner', 'Overdue rent payments', 'How many overdue rent invoices?', 'Ilan ang payment na overdue?']
+  ];
+  for (const [role, expected, ...questions] of cases) {
+    for (const question of questions) {
+      const answer = await processDormigoPortalChat(question, dormigoPortalPolicy(role), { userId: 12 }, {
+        readMetric: async (metric, scope) => {
+          assert.equal(metric.label, expected);
+          assert.equal(scope.userId, 12);
+          return '12';
+        },
+        classify: () => assert.fail('The count should work without a model: ' + question)
+      });
+      assert.equal(answer.reply, '12');
+    }
+  }
 });
 
 test('barangay counts include only in-jurisdiction branches while BPLO counts all municipal inventory', async t => {
