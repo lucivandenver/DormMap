@@ -1,4 +1,5 @@
-import { Op, col, fn, literal, where as sqlWhere } from 'sequelize';
+import { Op, Transaction, col, fn, literal, where as sqlWhere } from 'sequelize';
+import { sequelize } from '../models/db.js';
 import { User } from '../models/userModel.js';
 import { isReportDay, nextPeriod, shiftReportDay } from './reportCalendar.js';
 
@@ -9,9 +10,11 @@ const manilaMidnight = day => new Date(day + 'T00:00:00+08:00');
 const registrationBarangay = literal(`CASE WHEN \`User\`.accountType = 'tenant' THEN COALESCE(
   (SELECT COALESCE(NULLIF(TRIM(house.barangay), ''), NULLIF(TRIM(owner.barangay), ''))
    FROM TenantApplications AS application
-   LEFT JOIN BoardingHouses AS house ON house.id = application.boardingHouseId
-   LEFT JOIN Users AS owner ON owner.id = application.ownerId
+   JOIN Users AS owner ON owner.id = application.ownerId
+     AND owner.accountType = 'boarding_house_owner' AND owner.isArchived = FALSE
+   LEFT JOIN BoardingHouses AS house ON house.id = application.boardingHouseId AND house.ownerId = owner.id
    WHERE application.tenantId = \`User\`.id
+     AND (application.boardingHouseId IS NULL OR house.id IS NOT NULL)
      AND application.status IN ('confirmed', 'accepted_by_owner', 'pending_owner')
      AND (application.status = 'confirmed' OR NULLIF(\`User\`.selectedBoardingHouse, '') IS NULL
           OR application.boardingHouseName = \`User\`.selectedBoardingHouse
@@ -22,12 +25,14 @@ const registrationBarangay = literal(`CASE WHEN \`User\`.accountType = 'tenant' 
   (SELECT CASE WHEN COUNT(DISTINCT COALESCE(NULLIF(TRIM(house.barangay), ''), NULLIF(TRIM(owner.barangay), ''))) = 1
           THEN MAX(COALESCE(NULLIF(TRIM(house.barangay), ''), NULLIF(TRIM(owner.barangay), ''))) END
    FROM BoardingHouses AS house
-   LEFT JOIN Users AS owner ON owner.id = house.ownerId
+   JOIN Users AS owner ON owner.id = house.ownerId
+     AND owner.accountType = 'boarding_house_owner' AND owner.isArchived = FALSE
    WHERE house.name = \`User\`.selectedBoardingHouse OR CONCAT('bh-', house.id) = \`User\`.selectedBoardingHouse),
   (SELECT CASE WHEN COUNT(DISTINCT NULLIF(TRIM(owner.barangay), '')) = 1
           THEN MAX(NULLIF(TRIM(owner.barangay), '')) END
    FROM Users AS owner
    WHERE owner.accountType = 'boarding_house_owner'
+     AND owner.isArchived = FALSE
      AND (CONCAT('owner-', owner.id) = \`User\`.selectedBoardingHouse OR (
        owner.boardingHouseName = \`User\`.selectedBoardingHouse
        AND NOT EXISTS (SELECT 1 FROM BoardingHouses WHERE name = \`User\`.selectedBoardingHouse)
@@ -38,7 +43,7 @@ const registrationBarangay = literal(`CASE WHEN \`User\`.accountType = 'tenant' 
 export function registrationFilters({ search = '', role = '', period = 'all', date = '', from = '', to = '' }) {
   if (typeof search !== 'string' || search.length > 200 || (role !== '' && !roles.includes(role))) return null;
   if (!['all', 'day', 'month', 'year'].includes(period)) return null;
-  const where = {};
+  const where = { isArchived: false };
   if (search.trim()) {
     const pattern = '%' + search.trim().replace(/[\\%_]/g, '\\$&') + '%';
     where[Op.or] = [
@@ -66,12 +71,12 @@ export function registrationFilters({ search = '', role = '', period = 'all', da
   return { where, format: period === 'month' ? '%Y-%m-%d' : '%Y-%m', start, finish, period };
 }
 
-export async function registrationSummary(filters) {
+export async function registrationSummary(filters, transaction) {
   const { where, format, start, finish, period } = filters;
   const bucket = fn('DATE_FORMAT', literal('DATE_ADD(`createdAt`, INTERVAL 8 HOUR)'), format);
   const groups = await User.findAll({
       where, attributes: [[bucket, 'period'], 'accountType', [fn('COUNT', col('id')), 'count']],
-      group: [bucket, 'accountType'], order: [[bucket, 'ASC']], raw: true
+      group: [bucket, 'accountType'], order: [[bucket, 'ASC']], raw: true, transaction
   });
   const byRole = {};
   const series = new Map();
@@ -100,12 +105,14 @@ export async function registrationSummary(filters) {
 }
 
 export async function listRegistrationAnalytics(filters, page, pageSize) {
-  const [summary, accounts] = await Promise.all([
-    registrationSummary(filters),
-    User.findAll({
-      where: filters.where, attributes: ['id', 'fullName', 'email', 'accountType', [registrationBarangay, 'barangay'], 'createdAt', 'isArchived', 'isSuspended'],
-      order: [['createdAt', 'DESC'], ['id', 'DESC']], limit: pageSize, offset: (page - 1) * pageSize, raw: true
-    })
-  ]);
-  return { ...summary, accounts, page, pages: Math.max(1, Math.ceil(summary.total / pageSize)) };
+  return sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ }, async transaction => {
+    const [summary, accounts] = await Promise.all([
+      registrationSummary(filters, transaction),
+      User.findAll({
+        where: filters.where, attributes: ['id', 'fullName', 'email', 'accountType', [registrationBarangay, 'barangay'], 'createdAt', 'isSuspended'],
+        order: [['createdAt', 'DESC'], ['id', 'DESC']], limit: pageSize, offset: (page - 1) * pageSize, raw: true, transaction
+      })
+    ]);
+    return { ...summary, accounts, page, pages: Math.max(1, Math.ceil(summary.total / pageSize)) };
+  });
 }

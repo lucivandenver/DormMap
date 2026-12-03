@@ -5,26 +5,23 @@ import { ownerReviewDetails, ownerReviewAttributes } from '../services/ownerAppl
 import { administrativeProperties } from '../services/administrativeProperties.js';
 import { boardingHouseCoordinates } from '../services/dormListingService.js';
 import { BONGABONG_BARANGAY_COORDS } from '../config/bongabongBarangays.js';
-import { TenantApplication } from '../models/tenantModels.js';
-import { groupIncome, incomeEntries } from '../services/incomeReport.js';
 import { approvedBarangayOfficials, requestTargetNames } from '../services/dataRequestTargets.js';
 import { activityPage } from '../services/logPagination.js';
 import { auditBarangays } from '../services/auditBarangays.js';
-import { nextPeriod, periodStart, reportDay } from '../services/reportCalendar.js';
-import { listRegistrationAnalytics, registrationFilters, registrationSummary } from '../services/adminRegistrationAnalytics.js';
+import { listRegistrationAnalytics, registrationFilters } from '../services/adminRegistrationAnalytics.js';
 import { streamDatabaseBackup } from '../services/databaseBackupService.js';
 import { getQrPhConfiguration } from '../services/paymongoService.js';
 import { branchNumbers, orderBranches, tenantBranchAssignments } from '../services/propertyBranchesService.js';
 import { dormigoQuestionsKey, getDormigoQuestions, validateDormigoQuestions } from '../services/dormigoQuestionsService.js';
 import bcrypt from 'bcrypt';
 import { awaitingBploOwnerStatuses, submittedOwnerWhere } from '../services/registrationPolicy.js';
-import { municipalInventory } from '../services/inventorySummaryService.js';
+import { loadAdminOverview } from '../services/adminOverviewService.js';
 import { setPublicMapStatus } from '../services/publicMapStatusService.js';
 import { publicDormListings } from '../services/landingService.js';
 import { broadcastEvent } from '../services/websocketService.js';
 import { pushPublicUpdate } from '../services/liveEventService.js';
 import { uploadDir } from '../config/storage.js';
-import { Op, fn, col } from 'sequelize';
+import { Op } from 'sequelize';
 import { User } from '../models/userModel.js';
 import { 
   Barangay, EducationalInstitution, BusinessPermit, AdminAuditLog, 
@@ -55,78 +52,7 @@ export const adminDashboardPage = async (req, res, next) => {
 
 export const overview = async (req, res, next) => {
   try {
-    const today = new Date();
-    const soon = new Date(); soon.setDate(today.getDate() + 30);
-    const ownerWhere = { ...submittedOwnerWhere };
-    const inventory = await municipalInventory();
-
-    const [
-      barangays, institutions, owners, tenants, clients, houses, activeHouses, 
-      pendingOwners, availableResult, permits, expiredPermits, expiringPermits, 
-      activeRequests, pendingSubmissions, approvedSubmissions, pendingRenewals, 
-      recentActivity
-    ] = await Promise.all([
-      Barangay.count({ where: { isActive: true } }),
-      EducationalInstitution.count({ where: { isActive: true } }),
-      User.count({ where: ownerWhere }),
-      Promise.resolve(inventory.tenants),
-      User.count({ where: { accountType: { [Op.in]: ['tenant', 'boarding_house_owner'] }, isArchived: false } }),
-      Promise.resolve(inventory.houses),
-      Promise.resolve(inventory.activeHouses),
-      User.count({ where: { ...ownerWhere, applicationStatus: { [Op.in]: ['pending', 'revision_requested', ...awaitingBploOwnerStatuses] } } }),
-      Promise.resolve(inventory.availableRooms),
-      BusinessPermit.count(),
-      BusinessPermit.count({ where: { expirationDate: { [Op.lt]: today } } }),
-      BusinessPermit.count({ where: { expirationDate: { [Op.between]: [today, soon] } } }),
-      BploDataRequest.count({ where: { status: 'active' } }),
-      BploDataSubmission.count({ where: { status: { [Op.in]: ['submitted', 'under_review', 'revision_requested'] } } }),
-      BploDataSubmission.count({ where: { status: 'approved' } }),
-      BploPermitRenewal.count({ where: { status: { [Op.in]: ['pending_barangay', 'barangay_approved', 'forwarded_to_bplo'] } } }),
-      AdminAuditLog.findAll({ order: [['createdAt', 'DESC']], limit: 10 }),
-    ]);
-
-    const availableRooms = Number(availableResult || 0);
-    const occupiedRooms = inventory.occupiedRooms;
-
-    const reportMonth = periodStart(reportDay(today), 'month');
-    const reservationReceipts = await TenantApplication.findAll({
-      where: { reservationApprovedAt: { [Op.gte]: new Date(reportMonth + 'T00:00:00+08:00'), [Op.lte]: today } },
-      attributes: ['reservationApprovedAt', 'reservationAmountPaid', 'reservationFee'], raw: true
-    });
-    const reservationCollections = groupIncome(incomeEntries([], reservationReceipts)).get(reportMonth.slice(0, 7)) || 0;
-    const start = new Date(reportMonth);
-    start.setUTCMonth(start.getUTCMonth() - 5);
-    const startDay = start.toISOString().slice(0, 10);
-    const monthKey = fn('DATE_FORMAT', fn('ADDTIME', col('createdAt'), '08:00:00'), '%Y-%m');
-    const [registrationCounts, submissionStats, permitStatus, activity, registrations] = await Promise.all([User.findAll({
-      attributes: [[monthKey, 'month'], [fn('COUNT', col('id')), 'count']],
-      where: { createdAt: { [Op.gte]: new Date(startDay + 'T00:00:00+08:00') } },
-      group: [monthKey], raw: true
-    }),
-    BploDataSubmission.findAll({ attributes: ['status', [fn('COUNT', col('id')), 'count']], group: ['status'], raw: true }),
-    BusinessPermit.findAll({ attributes: ['status', [fn('COUNT', col('id')), 'count']], group: ['status'], raw: true }),
-    auditBarangays(recentActivity), registrationSummary(registrationFilters({}))]);
-    const counts = new Map(registrationCounts.map(row => [row.month, Number(row.count)]));
-    const monthly = [];
-    for (let date = startDay; date <= reportMonth; date = nextPeriod(date, 'month')) {
-      const month = date.slice(0, 7);
-      monthly.push({ month, count: counts.get(month) || 0 });
-    }
-
-    res.json({
-      cards: { 
-        barangays, houses, activeHouses, pendingOwners, expiredPermits, expiringPermits, 
-        owners, tenants, clients, institutions, availableRooms, occupiedRooms, occupancy: inventory.occupancy,
-        permits, activeRequests, pendingSubmissions, approvedSubmissions, pendingRenewals,
-        approvedReservationsThisMonth: reservationReceipts.length, reservationCollections
-      },
-      charts: { 
-        monthly, 
-        permitStatus,
-        submissionStats
-      },
-      registrations, recentActivity: activity,
-    });
+    res.set('Cache-Control', 'private, no-store').json(await loadAdminOverview());
   } catch (error) { next(error); }
 };
 
@@ -140,7 +66,7 @@ export const registrationAnalytics = async (req, res, next) => {
     if (!filters) return res.status(422).json({ error: 'Choose a valid registration date and filters.' });
     const requestedPage = page(req.query.page);
     if (requestedPage > 1000000) return res.status(422).json({ error: 'Choose a valid page.' });
-    res.json(await listRegistrationAnalytics(filters, requestedPage, 5));
+    res.set('Cache-Control', 'private, no-store').json(await listRegistrationAnalytics(filters, requestedPage, 5));
   } catch (error) { next(error); }
 };
 

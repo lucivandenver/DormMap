@@ -103,7 +103,8 @@
   document.addEventListener('close', () => { if (pendingView) changed(); }, true);
   setInterval(() => {
     if (document.hidden || unauthorized) return;
-    if (pendingView || (!socket?.connected && !sseConnected)) changed();
+    const adminOverview = role === 'super_admin' && document.querySelector('section[data-view="overview"]:not(.hidden)');
+    if (adminOverview || pendingView || (!socket?.connected && !sseConnected)) changed();
     else if (!panel.hidden) schedule();
   }, 30000);
   // Dashboard mutations already refresh their view. This only synchronizes badges after successful writes.
