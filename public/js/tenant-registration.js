@@ -35,6 +35,15 @@
     const selectedName = picker.querySelector('[data-house-name]');
     const details = picker.querySelector('[data-registration-details]');
     const selectedPhoto = picker.querySelector('[data-selected-photo]');
+    const amenitySection = picker.querySelector('[data-registration-amenities]');
+    const amenityField = picker.querySelector('[name="amenityAddOns"]');
+    const amenityValues = () => {
+      try { return JSON.parse(amenityField.value || '[]'); } catch { return []; }
+    };
+    amenitySection.addEventListener('change', () => {
+      amenityField.value = JSON.stringify(window.DormMapAmenityAddOns.selected(amenitySection));
+    });
+
     const reservation = window.DormReservations.setup(picker.querySelector('[data-reservation]'));
     let detailsHouse;
     let detailsFromMap;
@@ -68,6 +77,9 @@
       const changed = selected?.id !== house?.id;
       selected = house;
       field.value = house?.id || '';
+      if (changed && !restore) amenityField.value = '';
+      window.DormMapAmenityAddOns.render(amenitySection, house?.amenityAddOns, house ? amenityValues() : []);
+
       selection.hidden = !house;
       selectedName.textContent = house ? listingLabel(house) : '';
       selectedPhoto.hidden = true;

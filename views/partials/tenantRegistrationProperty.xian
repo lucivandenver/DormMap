@@ -1,4 +1,4 @@
-<script src="/js/tenant-registration.js?v=8" defer></script>
+<script src="/js/tenant-registration.js?v=9" defer></script>
 <div class="registration-property" data-registration-property>
   <label for="registrationHouseSearch">Search boarding house <small>(optional)</small></label>
   <div class="registration-property-search">
@@ -33,6 +33,12 @@
     </select>
     <small id="registrationRoomHint" class="registration-property-hint">Choose an available room to share a preference or request an optional reservation.</small>
   </label>
+  <fieldset data-registration-amenities class="rounded-xl border p-3" hidden>
+    <legend class="font-semibold">Monthly amenity add-ons (optional)</legend>
+    <div data-amenity-choices></div>
+    <small>Selected add-ons are included on monthly rent invoices.</small>
+  </fieldset>
+  <input type="hidden" name="amenityAddOns" value="{{selection.amenityAddOns}}">
   {{> reservationFields selection=selection}}
   <dialog class="dormmap-property-dialog registration-property-details" data-registration-details aria-labelledby="registrationListingName">
     <header class="registration-details-header">

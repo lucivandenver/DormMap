@@ -9,9 +9,11 @@ import path from 'node:path';
 import bcrypt from 'bcrypt';
 import crypto from 'node:crypto';
 import signature from 'cookie-signature';
+import { Script } from 'node:vm';
+import { reportDay, shiftReportDay } from '../../services/reportCalendar.js';
 
 test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
-  skip: process.env.RUN_DB_TESTS !== 'true', timeout: 90000,
+  skip: process.env.RUN_DB_TESTS !== 'true', timeout: 120000,
 }, async t => {
   // Never run fixture mutations against a normal local/production database.
   assert.match(process.env.DB_NAME || '', /_test$/);
@@ -245,6 +247,27 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.doesNotMatch(html, /id="dormigoQuestionButtons"/);
       const landing = await request('/');
       assert.match(await landing.text(), /id="dormigoQuestionButtons"/);
+    });
+    await t.test('admin can find permit owners by name and records show the linked owner', async () => {
+      const adminCookie = await login(admin.email);
+      const search = '/admin/api/permit-owners?search=' + encodeURIComponent('review owner');
+      assert.equal((await request(search, cookie)).status, 403);
+      const matches = (await (await request(search, adminCookie)).json()).data;
+      assert.ok(matches.some(record => record.id === owner.id && record.fullName === owner.fullName));
+      const create = ownerId => request('/admin/api/permits', adminCookie, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ownerId, permitNumber: `NAME-${suffix}`, issueDate: '', expirationDate: '2028-12-31' })
+      });
+      assert.equal((await create(tenant.id)).status, 422);
+      const saved = await create(owner.id);
+      assert.equal(saved.status, 201, await saved.clone().text());
+      const id = (await saved.json()).data.id;
+      try {
+        const records = (await (await request('/admin/api/permits', adminCookie)).json()).data;
+        assert.equal(records.find(record => record.id === id)?.owner.fullName, owner.fullName);
+      } finally {
+        await BusinessPermit.destroy({ where: { id } });
+      }
     });
     await t.test('public auth forms link to DormMap policies', async () => {
       for (const page of ['/login', '/register']) {
@@ -1135,8 +1158,10 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
     await t.test('QR Ph checkout binds the correct tenant bill; duplicate webhooks reconcile once', async () => {
       const linked = await OwnerTenant.findOne({ where: { tenantUserId: second.id, ownerId: owner.id } });
       const other = await OwnerTenant.create({ ownerId: owner.id, fullName: 'Different payer', balance: 900 });
-      const bill = await OwnerPayment.create({ ownerId: owner.id, tenantId: linked.id, roomId: linked.roomId, amount: 1500, penalty: 50, month: '2026-12', dueDate: '2026-12-01' });
-      await linked.update({ balance: 1550 });
+      const amenityAddOns = [{ name: 'Parking', monthlyPrice: 100.50 }];
+      const bill = await OwnerPayment.create({ ownerId: owner.id, tenantId: linked.id, roomId: linked.roomId,
+        amount: 1500, penalty: 50, amenityAddOns, dailyPenaltyRate: 5, month: '2026-12', dueDate: reportDay() });
+      await linked.update({ balance: 1650.50 });
       const foreignBill = await OwnerPayment.create({ ownerId: owner.id, tenantId: other.id, amount: 900, dueDate: '2026-12-01', month: '2026-12' });
       await assert.rejects(initiateRentPayment({ user: second, tenantPaymentId: foreignBill.id, billingMonth: '2026-12' }), /does not belong/);
       const originalKey = process.env.PAYMONGO_SECRET_KEY; process.env.PAYMONGO_SECRET_KEY = mockPaymentKey;
@@ -1149,7 +1174,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         }
         assert.match(String(url), /checkout_sessions$/);
         const body = JSON.parse(options.body);
-        assert.equal(body.data.attributes.line_items[0].amount, 155000);
+        assert.equal(body.data.attributes.line_items[0].amount, 165550);
         assert.deepEqual(body.data.attributes.payment_method_types, ['qrph']);
         checkouts++;
         return { ok: true, json: async () => ({ data: { id: `cs_contract_${suffix}`, attributes: { checkout_url: 'https://checkout.paymongo.com/test-contract', reference_number: body.data.attributes.reference_number } } }) };
@@ -1159,7 +1184,8 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         [checkout] = await Promise.all([initiateRentPayment({ user: second, tenantPaymentId: bill.id, billingMonth: '2026-12' }), initiateRentPayment({ user: second, tenantPaymentId: bill.id, billingMonth: '2026-12' })]);
       } finally { globalThis.fetch = originalFetch; if (originalKey === undefined) delete process.env.PAYMONGO_SECRET_KEY; else process.env.PAYMONGO_SECRET_KEY = originalKey; }
       assert.equal(checkouts, 1);
-      const payload = { data: { id: `evt_contract_${suffix}`, attributes: { type: 'checkout_session.payment.paid', livemode: false, data: { id: `cs_contract_${suffix}`, attributes: { reference_number: checkout.payment.internalReference, payments: [{ id: `pay_contract_${suffix}`, attributes: { status: 'paid', amount: 155000, currency: 'PHP' } }] } } } } };
+      assert.deepEqual(checkout.payment.amenityAddOns, amenityAddOns);
+      const payload = { data: { id: `evt_contract_${suffix}`, attributes: { type: 'checkout_session.payment.paid', livemode: false, data: { id: `cs_contract_${suffix}`, attributes: { reference_number: checkout.payment.internalReference, payments: [{ id: `pay_contract_${suffix}`, attributes: { status: 'paid', amount: 165550, currency: 'PHP' } }] } } } } };
       const wrong = structuredClone(payload); wrong.data.attributes.data.attributes.payments[0].attributes.amount = 1;
       await assert.rejects(handlePaymongoWebhookPayload(wrong), /amount/);
       const raw = JSON.stringify(payload);
@@ -1173,6 +1199,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal(Number((await OwnerTenant.findByPk(other.id)).balance), 900);
       assert.equal((await OwnerPayment.findByPk(bill.id)).status, 'paid');
       assert.equal((await OwnerPayment.findByPk(bill.id)).method, 'QR Ph');
+      assert.equal(Number((await OwnerPayment.findByPk(bill.id)).settledLatePenalty), 5);
       assert.equal(await PaymentReceipt.count({ where: { paymentId: checkout.payment.id } }), 1);
       const ownerCookie = await login(owner.email);
       const collections = await request('/api/payments/owner/list', ownerCookie);
@@ -1661,7 +1688,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.ok(!remaining.some(item => item.bhId === branch.id));
       assert.ok(remaining.some(item => item.bhId === house.id));
     });
-    await t.test('tenant registrations store an available room preference for owner review without assigning it', async () => {
+    await t.test('registrations preserve room preferences and amenity choices through transfers and billing', async testCase => {
       const googleTenant = await User.create({
         fullName: 'Google registration tenant', email: `oauth-tenant-${suffix}@example.test`, password,
         accountType: 'tenant', emailVerified: true
@@ -1674,6 +1701,12 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       const name = `Same-name branch ${suffix}`;
       const branch = await BoardingHouse.create({ ownerId: owner.id, name, barangay: 'Orconuma', approvalStatus: 'approved' });
       const sameNameBranch = await BoardingHouse.create({ ownerId: owner.id, name, barangay: 'Labasan', approvalStatus: 'approved' });
+      const ownerCookie = await login(owner.email);
+      const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const addOnsPath = `/owner-dashboard/api/boarding-houses/${branch.id}/amenity-add-ons`;
+      const wifi = { name: 'Wi-Fi', monthlyPrice: 100.50 };
+      assert.equal((await request(addOnsPath, ownerCookie, json('PATCH', { amenityAddOns: [{ name: 'Wi-Fi' }] }))).status, 422);
+      assert.equal((await request(addOnsPath, ownerCookie, json('PATCH', { amenityAddOns: [wifi] }))).status, 200);
       const [preferred, occupied, otherBranchRoom, alternative] = await OwnerRoom.bulkCreate([
         { ownerId: owner.id, boardingHouseId: branch.id, roomNumber: 'B201', floor: '2nd Floor', roomType: 'Solo Room' },
         { ownerId: owner.id, boardingHouseId: branch.id, roomNumber: 'B204', status: 'occupied', availableSlots: 0 },
@@ -1702,6 +1735,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         assert.match((await invalidRoom.json()).error, /no longer available at this boarding house/i);
       }
       body.set('requestedRoomId', preferred.id);
+      body.set('amenityAddOns', JSON.stringify([wifi]));
       const approved = await submit();
       assert.equal(approved.status, 200, await approved.clone().text());
       assert.equal((await approved.json()).redirect, '/tenant-dashboard');
@@ -1712,6 +1746,7 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         password: fixturePassword, confirmPassword: fixturePassword, acceptTerms: 'on', gender: 'male',
         selectedBoardingHouse: `bh-${branch.id}`, requestedRoomId: String(preferred.id) })) signup.set(field, value);
       signup.set('validIdPicture', new Blob(['%PDF-1.7'], { type: 'application/pdf' }), 'id.pdf');
+      signup.set('amenityAddOns', JSON.stringify([wifi]));
       const profilePng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5X8AAAAASUVORK5CYII=', 'base64');
       signup.set('profilePicture', new Blob([profilePng], { type: 'image/png' }), 'tenant-avatar.png');
       const signedUp = await request('/register', null, { method: 'POST', body: signup });
@@ -1743,7 +1778,6 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         assert.equal(result.accounts.length, total);
       }
 
-      const ownerCookie = await login(owner.email);
       const ownerReview = await request(`/owner-dashboard/api/pending-applications?boardingHouseId=${branch.id}`, ownerCookie);
       assert.equal(ownerReview.status, 200, await ownerReview.clone().text());
       const applications = (await ownerReview.json()).data;
@@ -1754,6 +1788,8 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
         assert.equal(review.preferredRoomLabel, 'Room B201 · 2nd Floor · Solo Room');
         assert.equal(review.roomId, null);
         assert.equal(tenant.selectedBoardingHouse, branch.name);
+        const application = await TenantApplication.findByPk(review.id);
+        assert.deepEqual(application.amenityAddOns, [wifi]);
       }
       assert.equal((await preferred.reload()).availableSlots, 1);
       const googleApplication = applications.find(item => item.userId === googleTenant.id);
@@ -1769,6 +1805,53 @@ test('MySQL migration, tenant shortlist, permissions, restart and uploads', {
       assert.equal(result.status, 200, await result.clone().text());
       assert.equal((await offered.reload()).status, 'confirmed');
       assert.equal(Number((await alternative.reload()).availableSlots), 0);
+      const myRoom = (await (await request('/tenant-dashboard/api/my-room', tenantCookie)).json());
+      assert.deepEqual(myRoom.tenantRecord.amenityAddOns, [wifi]);
+      assert.deepEqual(myRoom.availableAmenityAddOns, [wifi]);
+      const stayId = myRoom.tenantRecord.id;
+      const choices = '/tenant-dashboard/api/my-room/amenity-add-ons';
+      assert.equal((await request(choices, tenantCookie, json('PATCH', { amenityAddOns: [{ ...wifi, monthlyPrice: 1 }] }))).status, 409);
+      assert.equal((await request(choices, tenantCookie, json('PATCH', { amenityAddOns: [] }))).status, 200);
+      assert.equal((await request(choices, tenantCookie, json('PATCH', { amenityAddOns: [wifi] }))).status, 200);
+      assert.equal((await request(addOnsPath, ownerCookie, json('PATCH', { amenityAddOns: [{ ...wifi, monthlyPrice: 120 }] }))).status, 200);
+
+      const transfer = roomId => request(`/owner-dashboard/api/tenants/${stayId}`, ownerCookie, json('PATCH', { roomId }));
+      await occupied.update({ status: 'maintenance' });
+      assert.equal((await transfer(occupied.id)).status, 409);
+      assert.equal((await transfer(preferred.id)).status, 200);
+      const { stays } = await (await request('/tenant-dashboard/api/stays', tenantCookie)).json();
+      const [move] = stays.find(stay => stay.id === stayId).transfers;
+      assert.deepEqual([move.date, move.from.roomNumber, move.to.roomNumber], [reportDay(), 'B202', 'B201']);
+      const branchStays = (await (await request(`/owner-dashboard/api/tenants?boardingHouseId=${branch.id}`, ownerCookie)).json()).data;
+      assert.deepEqual(branchStays.find(stay => stay.id === stayId).roomTransfers[0].to, move.to);
+
+      const policy = '/owner-dashboard/api/billing-policy';
+      testCase.after(async () => { await User.update({ dailyPenaltyRate: null }, { where: { id: owner.id } }); });
+      assert.equal((await request(policy, ownerCookie, json('PATCH', { dailyPenaltyRate: 2.50 }))).status, 200);
+      const dueDate = shiftReportDay(reportDay(), -1);
+      const invoice = await request('/owner-dashboard/api/payments', ownerCookie, json('POST', {
+        tenantId: stayId, boardingHouseId: branch.id, dueDate, amount: 1200, penalty: 20
+      }));
+      assert.equal(invoice.status, 201, await invoice.clone().text());
+      const { id: billId } = (await invoice.json()).data;
+      const bill = () => request(`/tenant-dashboard/api/payments`, tenantCookie).then(response => response.json())
+        .then(({ payments }) => payments.find(payment => payment.id === billId));
+      const pendingBill = await bill();
+      assert.deepEqual(pendingBill.amenityAddOns, [wifi]);
+      assert.equal(Number(pendingBill.penalty), 20);
+      assert.equal(pendingBill.totalAmount, 1325.50);
+      assert.equal(pendingBill.latePenalty, 5);
+      const paid = await request(`/owner-dashboard/api/payments/${billId}/pay`, ownerCookie, json('PATCH', { method: 'Cash', confirmedDate: dueDate }));
+      assert.equal(paid.status, 200, await paid.clone().text());
+      const settled = await bill();
+      assert.equal(settled.latePenalty, 2.50);
+      assert.equal(settled.confirmedAmount, 1323);
+      assert.equal(settled.remainingAmount, 0);
+
+      for (const [path, session] of [['/tenant-dashboard', tenantCookie], ['/owner-dashboard', ownerCookie], ['/admin', adminCookie]]) {
+        const html = await (await request(path, session)).text();
+        for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Script(script, { filename: path });
+      }
     });
 
     await t.test('tenants can complete email and Google registration without choosing a property', async () => {

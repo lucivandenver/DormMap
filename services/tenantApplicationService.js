@@ -1,3 +1,4 @@
+import { selectedAmenities } from './amenityAddOns.js';
 import { Op } from 'sequelize';
 import { sequelize, User } from '../models/userModel.js';
 import { TenantApplication } from '../models/tenantModels.js';
@@ -35,8 +36,11 @@ const registrationError = message => Object.assign(new Error(message), { status:
 
 export const isTenantGender = gender => gender === 'male' || gender === 'female';
 
-export async function registrationApplicationDetails({ selectedBoardingHouse, requestedRoomId, requestedRoomType }, transaction) {
-  if (!selectedBoardingHouse && !requestedRoomId) return null;
+export async function registrationApplicationDetails({ selectedBoardingHouse, requestedRoomId, requestedRoomType, amenityAddOns }, transaction) {
+  if (!selectedBoardingHouse && !requestedRoomId) {
+    selectedAmenities(amenityAddOns, []);
+    return null;
+  }
   const { house, owner } = await findApplicationProperty(selectedBoardingHouse, { transaction });
   const boardingHouseName = house?.name || owner?.boardingHouseName;
   if (!boardingHouseName) throw registrationError('Select an approved boarding house from the current listings.');
@@ -57,7 +61,8 @@ export async function registrationApplicationDetails({ selectedBoardingHouse, re
     roomType = room.roomType;
     preferredRoomLabel = [`Room ${room.roomNumber}`, room.floor, room.roomType].filter(Boolean).join(' · ');
   }
-  return { ownerId: owner.id, boardingHouseId: house?.id || null, boardingHouseName, requestedRoomType: roomType || null, preferredRoomLabel };
+  return { ownerId: owner.id, boardingHouseId: house?.id || null, boardingHouseName,
+    amenityAddOns: selectedAmenities(amenityAddOns, house?.amenityAddOns), requestedRoomType: roomType || null, preferredRoomLabel };
 }
 
 export async function createRegistrationInquiry(user, details, transaction, body = {}, proof) {

@@ -1,3 +1,5 @@
+import { amenityTotal } from './amenityAddOns.js';
+import { rentLatePenalty, storedRentOutstanding } from './paymentAmounts.js';
 import { Op } from 'sequelize';
 import { findActiveRental } from './rentalIdentityService.js';
 import { sequelize } from '../models/db.js';
@@ -34,12 +36,14 @@ export const initiateRentPayment = async ({ user, billingMonth, tenantPaymentId 
     if (bill.month && bill.month !== month) throw new Error('The selected month does not match this bill.');
   }
   if (!bill && await OwnerPayment.findOne({
-    where: { ownerId: owner.id, tenantId: tenantRec.id, month, isAdvance: true, status: { [Op.ne]: 'cancelled' } },
-    attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE
-  })) throw new Error('Review the advance payment for this month in the tenant portal.');
+    where: { ownerId: owner.id, tenantId: tenantRec.id, month, status: { [Op.ne]: 'cancelled' } },
+    attributes: ['id'], transaction
+  })) throw new Error('Open the existing invoice for this month in the tenant portal.');
   const baseAmount = Number(bill ? bill.amount : tenantRec.monthlyRent ?? room?.rentalPrice ?? 0);
-  const penaltyAmount = Number(bill?.penalty || 0);
-  const amount = Math.round((baseAmount + penaltyAmount) * 100) / 100;
+  const amenityAddOns = bill ? bill.amenityAddOns : tenantRec.amenityAddOns;
+  const penaltyAmount = Math.round((Number(bill?.penalty || 0) + (bill ? rentLatePenalty(bill) : 0)) * 100) / 100;
+  const amount = Math.round((baseAmount + penaltyAmount + amenityTotal(amenityAddOns)) * 100) / 100;
+  if (amount > 99999999.99) throw new Error('The rent and add-ons exceed the supported amount.');
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('A positive rent amount must be set by the owner.');
   const checkoutKey = bill ? `bill-${bill.id}` : `rent-${user.id}-${owner.id}-${month}`;
   let payment = await Payment.findOne({ where: { checkoutKey }, transaction, lock: transaction.LOCK.UPDATE });
@@ -65,7 +69,7 @@ export const initiateRentPayment = async ({ user, billingMonth, tenantPaymentId 
   const boardingHouseId = bill?.boardingHouseId || billedRoom?.boardingHouseId || primary?.id || null;
   const session = await createPaymongoCheckoutSession({ reference, amount, description: `Rent for ${owner.boardingHouseName || 'Boarding House'} — ${month}`, billing: { name: user.fullName, email: user.email, phone: user.contactNumber || '' }, successReturnUrl, failureReturnUrl, metadata: { owner_id: owner.id, tenant_id: user.id, owner_tenant_id: tenantRec.id, billing_month: month } });
   if (!session.checkout_url || !session.id) throw new Error('Payment provider did not return a checkout session.');
-  const values = { checkoutKey, boardingHouseId, ownerTenantId: tenantRec.id, tenantId: user.id, ownerId: owner.id, roomId: billedRoom?.id || null, tenantPaymentId: bill?.id || null, billingMonth: month, billingYear: Number(month.slice(0,4)), internalReference: reference, paymongoCheckoutId: session.id, paymentMethod: 'QRPH', paymentChannel: 'QRPH', currency: 'PHP', amount, baseAmount, penaltyAmount, status: 'PENDING', checkoutUrl: session.checkout_url, successReturnUrl, failureReturnUrl, expiresAt: null };
+  const values = { checkoutKey, boardingHouseId, ownerTenantId: tenantRec.id, tenantId: user.id, ownerId: owner.id, roomId: billedRoom?.id || null, tenantPaymentId: bill?.id || null, billingMonth: month, billingYear: Number(month.slice(0,4)), internalReference: reference, paymongoCheckoutId: session.id, paymentMethod: 'QRPH', paymentChannel: 'QRPH', currency: 'PHP', amount, baseAmount, penaltyAmount, amenityAddOns, status: 'PENDING', checkoutUrl: session.checkout_url, successReturnUrl, failureReturnUrl, expiresAt: null };
   payment = payment ? await payment.update(values, { transaction }) : await Payment.create(values, { transaction });
   await PaymentAuditLog.create({ paymentId: payment.id, userId: user.id, action: 'PAYMENT_CREATED', metadata: { reference, amount } }, { transaction });
   return { payment, checkoutUrl: payment.checkoutUrl, isExisting: false };
@@ -102,12 +106,15 @@ export const handlePaymongoWebhookPayload = async payload => {
       const paidAt = new Date();
       if (bill && bill.status === 'paid' && bill.reference !== payment.internalReference) throw new Error('This bill was settled through another payment; manual reconciliation is required.');
       const method = payment.paymentMethod === 'QRPH' ? 'QR Ph' : 'GCash Online';
-      if (bill) await bill.update({ status: 'paid', paidDate: paidAt, method, reference: payment.internalReference }, { transaction });
+      const postedOutstanding = bill ? storedRentOutstanding(bill) : 0;
+      if (bill) await bill.update({ status: 'paid', paidDate: paidAt, method, reference: payment.internalReference,
+        amountPaid: payment.amount, settledLatePenalty: Math.max(0, Number(payment.penaltyAmount) - Number(bill.penalty || 0))
+      }, { transaction });
       else {
-        bill = await OwnerPayment.create({ ownerId: payment.ownerId, tenantId: tenant.id, roomId: payment.roomId, boardingHouseId: payment.boardingHouseId, amount: payment.baseAmount, penalty: payment.penaltyAmount, dueDate: paidAt, paidDate: paidAt, status: 'paid', method, reference: payment.internalReference, month: payment.billingMonth }, { transaction });
+        bill = await OwnerPayment.create({ ownerId: payment.ownerId, tenantId: tenant.id, roomId: payment.roomId, boardingHouseId: payment.boardingHouseId, amount: payment.baseAmount, amenityAddOns: payment.amenityAddOns, penalty: payment.penaltyAmount, dueDate: paidAt, paidDate: paidAt, status: 'paid', method, reference: payment.internalReference, month: payment.billingMonth }, { transaction });
         payment.tenantPaymentId = bill.id;
       }
-      await tenant.update({ balance: Math.max(0, Number(tenant.balance)-Number(payment.amount)) }, { transaction });
+      if (postedOutstanding) await tenant.update({ balance: Math.max(0, Math.round((Number(tenant.balance) - postedOutstanding) * 100) / 100) }, { transaction });
       await payment.update({ status: 'SUCCEEDED', paidAt, paymongoPaymentId: paid.id, tenantPaymentId: bill.id, ownerTenantId: tenant.id }, { transaction });
       await createPaymentReceipt({ payment, transaction });
     } else {

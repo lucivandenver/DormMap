@@ -452,7 +452,7 @@
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Permit No.</th><th>Owner ID</th><th>Expires</th><th>Status</th><th>Action</th></tr></thead>
+            <thead><tr><th>Permit No.</th><th>Owner</th><th>Expires</th><th>Status</th><th>Action</th></tr></thead>
             <tbody id="permitsTable" data-paginate></tbody>
           </table>
         </div>
@@ -2105,7 +2105,7 @@ const config = {
     ['email', 'Login email', 'email'], ['positionTitle', 'Position (optional)', 'text'],
     ['password', 'New password', 'password']
   ] },
-  permits: { title: 'Business Permit', fields: [['ownerId','Owner user ID','number'],['permitNumber','Permit number','text'],['issueDate','Issue date','date'],['expirationDate','Expiration date','date'],['status','Status','text'],['documentUrl','Document URL','url'],['notes','Notes','text']] }
+  permits: { title: 'Business Permit', fields: [['ownerId','Owner','owner'],['permitNumber','Permit number','text'],['issueDate','Issue date','date'],['expirationDate','Expiration date','date'],['status','Status','text'],['documentUrl','Document URL','url'],['notes','Notes','text']] }
 };
 
 const nearbyPlaceCategories = [
@@ -2221,7 +2221,7 @@ async function loadCollection(type) {
     ` : `
       <tr>
         <td><b>${esc(x.permitNumber)}</b></td>
-        <td>${x.ownerId}</td>
+        <td><b>${esc(x.owner?.fullName || 'Owner account unavailable')}</b>${x.owner?.boardingHouseName ? `<p class="text-xs text-slate-500">${esc(x.owner.boardingHouseName)}</p>` : ''}</td>
         <td>${esc(x.expirationDate)}</td>
         <td><span class="badge status-${esc(x.status)}">${esc(x.status)}</span></td>
         <td><button class="text-emerald-700 font-bold" onclick='openRecordForm("${type}",${esc(JSON.stringify(x))})'>Edit</button> <button class="text-rose-700 font-bold" onclick="deleteRecord('${type}',${x.id})">Delete</button></td>
@@ -2230,20 +2230,90 @@ async function loadCollection(type) {
   } catch (e) { toast(e.message, true); }
 }
 
+
+function permitOwnerField() {
+  return `<fieldset class="space-y-2">
+    <legend class="text-sm font-medium text-slate-700">Owner</legend>
+    <label class="block text-sm">Search owners
+      <input name="ownerSearch" type="search" class="field mt-1" maxlength="120" autocomplete="off" placeholder="Owner or boarding house name">
+    </label>
+    <label class="block text-sm">Select owner
+      <select name="ownerId" aria-label="Select owner" class="field mt-1" required></select>
+    </label>
+    <p data-permit-owner-status role="status" class="text-sm text-slate-500"></p>
+  </fieldset>`;
+}
+
+function setUpPermitOwnerSearch(form, record) {
+  const input = form.elements.ownerSearch;
+  const select = form.elements.ownerId;
+  const status = form.querySelector('[data-permit-owner-status]');
+  const label = owner => [owner.fullName, owner.boardingHouseName, owner.barangay].filter(Boolean).join(' · ');
+  if (record.ownerId) {
+    select.add(new Option(record.owner ? label(record.owner) : 'Owner account unavailable', record.ownerId, true, true));
+  }
+  let requestId = 0, timer;
+  async function searchPermitsOwners() {
+    const sequence = ++requestId;
+    status.textContent = 'Searching…';
+    try {
+      const { data } = await request(api + '/permit-owners?' + new URLSearchParams({ search: input.value.trim() }));
+      if (sequence !== requestId || !input.isConnected) return;
+      const selected = select.value;
+      const selectedLabel = select.selectedOptions[0]?.textContent;
+      select.replaceChildren(new Option('Select an owner', ''), ...data.map(owner => new Option(label(owner), owner.id)));
+      if (selected && !data.some(owner => String(owner.id) === selected)) select.add(new Option(selectedLabel, selected));
+      select.value = selected;
+      status.textContent = data.length ? '' : 'No owners match your search.';
+    } catch (error) {
+      if (sequence === requestId && input.isConnected) status.textContent = error.message;
+    }
+  }
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    ++requestId;
+    timer = setTimeout(searchPermitsOwners, 200);
+  });
+  input.addEventListener('keydown', event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    clearTimeout(timer);
+    searchPermitsOwners();
+  });
+  searchPermitsOwners();
+}
+
 function openRecordForm(type, record = {}) {
   const c = config[type];
   document.getElementById('modalTitle').textContent = (record.id ? 'Edit ' : 'Add ') + c.title;
   const form = document.getElementById('recordForm');
-  form.innerHTML = c.fields.map(([name, label, kind]) => `
-    <label class="block text-sm font-medium text-slate-700">${label}${kind === 'checkbox' ? ` <input class="ml-2" type="checkbox" name="${name}" ${record[name] !== false ? 'checked' : ''}>` : `<input class="field mt-1" type="${kind}" ${kind === 'number' ? 'step="any"' : ''} name="${name}" value="${kind === 'password' ? '' : esc(record[name] ?? '')}" ${name === 'barangay' && type === 'barangay-accounts' && record.id ? 'readonly' : ''} ${kind === 'password' ? 'autocomplete="new-password" minlength="8"' : ''} ${['latitude', 'longitude', 'positionTitle'].includes(name) || (kind === 'password' && record.id) ? '' : 'required'}>`}</label>
-  `).join('') + '<div class="flex justify-end gap-2 pt-2"><button type="button" class="button secondary" onclick="closeModal(\'modal\')">Cancel</button><button class="button !bg-emerald-700 !text-white">Save</button></div>';
-  
+  const optionalFields = type === 'permits' ? ['issueDate', 'documentUrl', 'notes'] : ['latitude', 'longitude', 'positionTitle'];
+  form.innerHTML = c.fields.map(([name, label, kind]) => {
+    if (kind === 'owner') return permitOwnerField();
+    if (kind === 'checkbox') return `<label class="block text-sm font-medium text-slate-700">${label}
+      <input class="ml-2" type="checkbox" name="${name}" ${record[name] !== false ? 'checked' : ''}></label>`;
+    if (type === 'permits' && name === 'status') {
+      const statuses = { pending: 'Pending', active: 'Active', expired: 'Expired', renewal_requested: 'Renewal requested', rejected: 'Rejected' };
+      const selected = record.status || 'pending';
+      return `<label class="block text-sm font-medium text-slate-700">${label}<select class="field mt-1" name="status">
+        ${Object.entries(statuses).map(([value, title]) => `<option value="${value}" ${selected === value ? 'selected' : ''}>${title}</option>`).join('')}
+      </select></label>`;
+    }
+    const required = optionalFields.includes(name) || (kind === 'password' && record.id) ? '' : 'required';
+    return `<label class="block text-sm font-medium text-slate-700">${label}
+      <input class="field mt-1" type="${kind}" name="${name}" value="${kind === 'password' ? '' : esc(record[name] ?? '')}"
+        ${kind === 'number' ? 'step="any"' : ''} ${name === 'barangay' && type === 'barangay-accounts' && record.id ? 'readonly' : ''}
+        ${kind === 'password' ? 'autocomplete="new-password" minlength="8"' : ''} ${required}></label>`;
+  }).join('') + '<div class="flex justify-end gap-2 pt-2"><button type="button" class="button secondary" onclick="closeModal(\'modal\')">Cancel</button><button class="button !bg-emerald-700 !text-white">Save</button></div>';
+
+  if (type === 'permits') setUpPermitOwnerSearch(form, record);
   if (type === 'barangay-accounts' && record.id) {
     form.elements.password.placeholder = 'Leave blank to keep current password';
   }
   form.onsubmit = async (e) => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(form));
+    delete data.ownerSearch;
     c.fields.filter(x => x[2] === 'checkbox').forEach(x => data[x[0]] = form.elements[x[0]].checked);
     try {
       await request(`${api}/${type}${record.id ? '/' + record.id : ''}`, { method: record.id ? 'PUT' : 'POST', body: JSON.stringify(data) });

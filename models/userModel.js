@@ -48,6 +48,7 @@ export const User = sequelize.define("User", {
   boardingHouseLongitude: { type: DataTypes.STRING, allowNull: true },
   selectedBoardingHouse: { type: DataTypes.STRING, allowNull: true },
   validIdPicture: { type: DataTypes.TEXT, allowNull: true },
+  dailyPenaltyRate: { type: DataTypes.DECIMAL(10,2), allowNull: true },
   paymentMethods: { type: DataTypes.TEXT, allowNull: true },
   rentPerRoom: { type: DataTypes.DECIMAL(10,2), allowNull: true },
   rentPerHead: { type: DataTypes.DECIMAL(10,2), allowNull: true },

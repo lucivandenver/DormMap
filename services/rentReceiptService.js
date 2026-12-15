@@ -1,8 +1,8 @@
-import { paymentReceiptPdf } from './paymentReceiptPdf.js';
+import { paymentReceiptPdf, receiptMoney } from './paymentReceiptPdf.js';
 import { User } from '../models/userModel.js';
 import { BoardingHouse, OwnerRoom, OwnerTenant } from '../models/ownerModels.js';
 import { findActiveRental } from './rentalIdentityService.js';
-import { rentBillPaid, rentBillRemaining } from './paymentAmounts.js';
+import { rentBillPaid, rentBillRemaining, rentLatePenalty } from './paymentAmounts.js';
 
 export async function tenantReceiptStays(user) {
   const [current, linked] = await Promise.all([
@@ -39,6 +39,8 @@ export function renderTenantReceipt(bill, tenant, property) {
   const entries = Array.isArray(bill.installments) && bill.installments.length ? bill.installments : [{
     method: bill.method, paidDate: bill.paidDate, reference: bill.reference, amount: rentBillPaid(bill)
   }];
+  const addOns = (bill.amenityAddOns || []).map(item => `${item.name} (${receiptMoney(item.monthlyPrice)})`);
+  const latePenalty = rentLatePenalty(bill);
   return paymentReceiptPdf({
     title: bill.status === 'paid' ? 'Rental Payment Receipt' : 'Partial Payment Receipt',
     reference: `Payment record #${bill.id}`,
@@ -46,7 +48,10 @@ export function renderTenantReceipt(bill, tenant, property) {
       ['Boarding house', property.boardingHouseName || 'Unavailable'],
       ['Property owner', property.ownerName || 'Unavailable'],
       ['Tenant', tenant.fullName],
-      ['Billing period', bill.month]
+      ['Billing period', bill.month],
+      ['Monthly amenity add-ons', addOns.join(', ')],
+      ['Invoice penalty', Number(bill.penalty) ? receiptMoney(bill.penalty) : null],
+      ['Daily late penalty', latePenalty ? receiptMoney(latePenalty) : null]
     ],
     entries: entries.map(entry => ({
       amount: entry.amount, reference: entry.reference,

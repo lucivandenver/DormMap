@@ -28,7 +28,7 @@ export async function publicDormListings() {
     rentalPriceMin: item.rentalPriceMin, rentalPriceMax: item.rentalPriceMax, rentPerRoom: item.rentPerRoom, rentPerHead: item.rentPerHead,
     rentPerRoomLabel: item.rentPerRoomLabel, rentPerHeadLabel: item.rentPerHeadLabel,
     roomTypes: item.roomTypes.length ? item.roomTypes : parseList(item.legacyRoomTypes),
-    paymentMethods: parseList(item.paymentMethods), amenities: item.amenities, houseRules: item.houseRules,
+    paymentMethods: parseList(item.paymentMethods), amenityAddOns: item.amenityAddOns, amenities: item.amenities, houseRules: item.houseRules,
     description: item.description, createdAt: item.createdAt,
     galleryImages: item.galleryImages, ratingAverage: item.ratingAverage, ratingCount: item.ratingCount,
   }));

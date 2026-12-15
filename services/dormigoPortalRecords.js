@@ -11,6 +11,7 @@ const limit = 5;
 const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 const status = value => String(value).replaceAll('_', ' ');
 const latest = [['createdAt', 'DESC'], ['id', 'DESC']];
+const invoiceAmountFields = ['amount', 'penalty', 'amountPaid', 'isAdvance', 'dueDate', 'amenityAddOns', 'dailyPenaltyRate'];
 
 function list(title, empty, rows, describe) {
   if (!rows.length) return empty;
@@ -24,7 +25,7 @@ const owner = {
     async read({ userId }, [id]) {
       const invoice = await OwnerPayment.findOne({
         where: { id: Number(id), ownerId: userId },
-        attributes: ['id', 'status', 'month', 'reviewStatus', 'amount', 'penalty', 'amountPaid', 'isAdvance'], raw: true
+        attributes: ['id', 'status', 'month', 'reviewStatus', ...invoiceAmountFields], raw: true
       });
       if (!invoice) return 'Walang invoice na may ganyang number sa owner account mo.';
       const review = invoice.status === 'pending' && invoice.reviewStatus === 'submitted' ? ' · Awaiting your review' : '';
@@ -77,7 +78,7 @@ const owner = {
       const rows = await OwnerPayment.findAll({
         where: { ownerId: userId, status: 'pending', dueDate: { [Op.lt]: reportDay() },
           [Op.or]: [{ isAdvance: false }, { amountPaid: { [Op.gt]: 0 } }] },
-        attributes: ['id', 'status', 'month', 'dueDate', 'amount', 'penalty', 'amountPaid', 'isAdvance'],
+        attributes: ['id', 'status', 'month', ...invoiceAmountFields],
         order: [['dueDate', 'ASC'], ['id', 'ASC']], limit, raw: true
       });
       return list('Overdue invoices', 'Walang overdue invoice na may balance para sa properties mo.', rows,

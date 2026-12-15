@@ -61,6 +61,7 @@ router.patch('/api/profile', controller.updateProfile);
 router.get('/api/boarding-houses', controller.getBoardingHouses);
 router.post('/api/boarding-houses', controller.createBoardingHouse);
 router.patch('/api/boarding-houses/:id', controller.updateBoardingHouse);
+router.patch('/api/boarding-houses/:id/amenity-add-ons', controller.updatePropertyAmenityAddOns);
 router.delete('/api/boarding-houses/:id', controller.deleteBoardingHouse);
 
 // Room Management
@@ -88,6 +89,7 @@ router.delete('/api/pending-applications/:userId/decline', controller.declineTen
 
 // Monthly Payment Management
 router.get('/api/payments', controller.getPayments);
+router.patch('/api/billing-policy', controller.updateDailyPenalty);
 router.post('/api/payments', controller.createPayment);
 router.patch('/api/payments/:id', controller.updatePayment);
 router.patch('/api/payments/:id/pay', controller.markPaid);

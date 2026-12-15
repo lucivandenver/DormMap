@@ -44,7 +44,8 @@ export function generateReceiptPdf({ receipt, payment, tenant, owner, room, boar
     ],
     entries: [
       { description: `Monthly rent - ${receipt.paymentMethod || payment.paymentMethod}`, amount: payment.baseAmount, reference: payment.internalReference },
-      ...(Number(payment.penaltyAmount) > 0 ? [{ description: 'Late penalty', amount: payment.penaltyAmount }] : [])
+      ...(payment.amenityAddOns || []).map(item => ({ description: `Amenity add-on: ${item.name}`, amount: item.monthlyPrice })),
+      ...(Number(payment.penaltyAmount) > 0 ? [{ description: 'Invoice penalties', amount: payment.penaltyAmount }] : [])
     ],
     total: payment.amount
   });
