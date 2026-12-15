@@ -2,7 +2,8 @@ import { receiptPropertyNames, renderTenantReceipt, tenantReceiptStays } from '.
 import { chatContent, createChatMessage } from '../services/chatMessages.js';
 import { sequelize } from '../models/db.js';
 import { ownerPaymentConfig } from '../services/ownerPaymentConfig.js';
-import { rentBillPaid, rentBillRemaining, rentBillOutstanding } from '../services/paymentAmounts.js';
+import { amenityTotal, selectedAmenities } from '../services/amenityAddOns.js';
+import { rentBillPaid, rentBillRemaining, rentBillOutstanding, rentLatePenalty, rentBillTotal, storedRentOutstanding } from '../services/paymentAmounts.js';
 import { manilaToday, submitAdvanceRent, submitRentPayment } from '../services/manualPaymentService.js';
 import { createTenantApplication, closeDuplicatePendingApplications, findApplicationProperty, registrationApplicationDetails } from '../services/tenantApplicationService.js';
 import { reservationFields, reservationRequested, reservationTransaction, storeReservationProof } from '../services/tenantReservationService.js';
@@ -155,7 +156,9 @@ export const overview = async (req, res, next) => {
     // Payment statistics calculation
     const pendingPayment = payments.find(p => rentBillOutstanding(p) > 0);
     const monthlyRentAmount = tenantRec?.monthlyRent ? Number(tenantRec.monthlyRent) : (room?.rentalPrice ? Number(room.rentalPrice) : 0);
-    const outstandingBalance = tenantRec?.balance ? Number(tenantRec.balance) : payments.filter(p => p.status === 'pending').reduce((sum, p) => sum + rentBillOutstanding(p), 0);
+    const postedBalance = payments.reduce((sum, bill) => sum + storedRentOutstanding(bill), 0);
+    const lateAdjustment = payments.reduce((sum, bill) => sum + rentBillOutstanding(bill) - storedRentOutstanding(bill), 0);
+    const outstandingBalance = (Number(tenantRec?.balance) || postedBalance) + lateAdjustment;
     const nextDueDate = pendingPayment ? pendingPayment.dueDate : (tenantRec?.contractEnd || 'N/A');
     const paymentStatus = pendingPayment ? (new Date(pendingPayment.dueDate) < today ? 'overdue' : 'pending') : 'up_to_date';
 
@@ -173,7 +176,7 @@ export const overview = async (req, res, next) => {
     // Monthly Expenses Chart Data
     const expenseBreakdown = [
       { category: 'Monthly Rent', amount: monthlyRentAmount },
-      { category: 'Penalties & Fees', amount: payments.reduce((s, p) => s + Number(p.penalty || 0), 0) },
+      { category: 'Penalties & Fees', amount: payments.reduce((s, p) => s + Number(p.penalty || 0) + rentLatePenalty(p) + amenityTotal(p.amenityAddOns), 0) },
       { category: 'Paid Total', amount: payments.reduce((s, p) => s + rentBillPaid(p), 0) }
     ];
 
@@ -329,12 +332,44 @@ export const getMyRoom = async (req, res, next) => {
     res.json({
       hasRoom: Boolean(room),
       roommates: roommates.map(tenant => tenant.fullName),
+      availableAmenityAddOns: await tenancyAmenityOptions(tenantRec),
       tenantRecord: tenantRec.get({ plain: true }),
       room: room ? room.get({ plain: true }) : null,
       boardingHouse: await propertyOwnerView(owner, room),
       rating: await tenantRatingState(user, tenantRec, room, owner),
     });
   } catch (err) { next(err); }
+};
+
+async function tenancyAmenityOptions(stay, transaction) {
+  const room = stay.roomId && await OwnerRoom.findOne({ where: { id: stay.roomId, ownerId: stay.ownerId }, transaction });
+  if (stay.roomId && !room) return [];
+  const house = await BoardingHouse.findOne({
+    where: { ownerId: stay.ownerId, ...(room?.boardingHouseId ? { id: room.boardingHouseId } : { isPrimary: true }) },
+    attributes: ['amenityAddOns'], transaction
+  });
+  return house?.amenityAddOns || [];
+}
+
+export const updateTenantAmenities = async (req, res, next) => {
+  try {
+    const user = req.currentUser;
+    const current = await getTenantRecord(user);
+    if (!current) return res.status(404).json({ error: 'No active tenancy found.' });
+    const stay = await sequelize.transaction(async transaction => {
+      await User.findByPk(current.ownerId, { transaction, lock: transaction.LOCK.UPDATE });
+      const record = await OwnerTenant.findOne({
+        where: { id: current.id, ownerId: current.ownerId, status: 'active' },
+        transaction, lock: transaction.LOCK.UPDATE
+      });
+      if (!record) throw Object.assign(new Error('Your tenancy changed. Refresh the page.'), { status: 409 });
+      const available = await tenancyAmenityOptions(record, transaction);
+      const amenityAddOns = selectedAmenities(req.body.amenityAddOns, available, record.amenityAddOns || []);
+      await record.update({ amenityAddOns }, { transaction });
+      return record;
+    });
+    res.json({ amenityAddOns: stay.amenityAddOns, message: 'Amenity choices saved for new invoices.' });
+  } catch (error) { next(error); }
 };
 
 export const getStayHistory = async (req, res, next) => {
@@ -359,7 +394,7 @@ export const getStayHistory = async (req, res, next) => {
     res.json({ stays: stays.map(stay => ({
       id: stay.id, status: stay.status, moveInDate: stay.moveInDate, moveOutDate: stay.moveOutDate,
       requestedDate: stay.moveOutRequestedDate, ...place(stay.roomId, stay),
-      transfers: (stay.roomTransfers || []).map(({ date, fromRoomId, toRoomId }) => ({ date, from: place(fromRoomId, stay), to: place(toRoomId, stay) }))
+      transfers: (stay.roomTransfers || []).map(({ date, fromRoomId, toRoomId, from, to }) => ({ date, from: from || place(fromRoomId, stay), to: to || place(toRoomId, stay) }))
     })) });
   } catch (error) { next(error); }
 };
@@ -393,9 +428,9 @@ export const getPaymentHistory = async (req, res, next) => {
     const properties = await receiptPropertyNames(payments);
     const owner = tenantRec ? await User.findByPk(tenantRec.ownerId, { attributes: ['paymentMethods', 'gcashQrCode', 'qrPhCode'] }) : null;
     res.json({
-      payments: payments.map(payment => ({ ...payment.toJSON(), remainingAmount: rentBillRemaining(payment), confirmedAmount: rentBillPaid(payment), ...properties.get(payment.id), currentStay: payment.tenantId === tenantRec?.id })),
+      payments: payments.map(payment => ({ ...payment.toJSON(), remainingAmount: rentBillRemaining(payment), totalAmount: rentBillTotal(payment), latePenalty: rentLatePenalty(payment), confirmedAmount: rentBillPaid(payment), ...properties.get(payment.id), currentStay: payment.tenantId === tenantRec?.id })),
       paymentOptions: ownerPaymentConfig(owner),
-      advanceRentAmount: Number(tenantRec?.monthlyRent) || null,
+      advanceRentAmount: Number(tenantRec?.monthlyRent) > 0 ? Number(tenantRec.monthlyRent) + amenityTotal(tenantRec.amenityAddOns) : null,
       today: manilaToday(),
       totalPaid,
       totalBalance,
@@ -858,6 +893,7 @@ export const applyBoardingHouse = async (req, res, next) => {
         const preferred = await registrationApplicationDetails({ selectedBoardingHouse: selectedHouse ? `bh-${selectedHouse.id}` : `owner-${owner.id}`, requestedRoomId }, transaction);
         Object.assign(details, preferred);
       }
+      details.amenityAddOns = selectedAmenities(req.body.amenityAddOns, selectedHouse?.amenityAddOns);
       const reservation = await reservationFields(applicant, details, req.body, transaction);
       const values = { ...details, ...reservation, tenantId: applicant.id, status: 'pending_owner',
         message: note || 'Inquired via DormMap Browse.' };

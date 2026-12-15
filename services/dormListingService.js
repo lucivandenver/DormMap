@@ -189,6 +189,7 @@ export async function listTenantDorms(tenantId, query = {}, { includeUnregistere
         longitude,
         picture,
         description: house?.description || '',
+        amenityAddOns: house?.amenityAddOns || [],
         amenities: house?.amenities || (isPrimary && owner.amenities) || '',
         houseRules: house?.houseRules || (isPrimary && owner.houseRules) || '',
         roomsAvailable: available.length,

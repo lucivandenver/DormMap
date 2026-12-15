@@ -1,3 +1,4 @@
+import { selectedAmenities } from './amenityAddOns.js';
 import { ownerPaymentConfig, usesPaymentQr } from './ownerPaymentConfig.js';
 import { positivePaymentAmount } from './paymentAmounts.js';
 import { floorNumber, floorLabel, ROOM_TYPES } from './roomPlanService.js';
@@ -159,6 +160,10 @@ export async function saveTenant(ownerId, id, body, { transaction: suppliedTrans
         const branch = await BoardingHouse.findByPk(room.boardingHouseId, { transaction });
         if (branch?.approvalStatus !== 'approved' && (!tenant || tenant.status !== 'active' || tenant.roomId !== room.id || values.occupantCount > Number(tenant.occupantCount || 1))) fail('This branch is not approved for new tenancy.');
         if (room.rentalBasis === 'bed' && values.occupantCount !== 1) fail('Each bedspace tenant occupies one bed. Add separate records for other bedspace tenants.');
+        if (oldRoomId && oldRoomId !== room.id && tenant.status === 'active' &&
+            (room.status !== 'available' || room.availableSlots < values.occupantCount || [true, 'on'].includes(body.useReservedSlot))) {
+          fail('Choose an available room with enough space for this transfer.', 409);
+        }
         if (body.useReservedSlot === true || body.useReservedSlot === 'on') {
           const newlyLinked = tenant?.status === 'active' && tenant.roomId === room.id ? Math.max(0,values.occupantCount-Number(tenant.occupantCount || 1)) : values.occupantCount;
           if (!newlyLinked) fail('This tenant is already assigned. Uncheck the existing-occupant option.');
@@ -185,7 +190,17 @@ export async function saveTenant(ownerId, id, body, { transaction: suppliedTrans
       values.moveInDate = tenant.moveInDate;
     }
     if (tenant?.status === 'active' && values.status === 'active' && values.roomId !== oldRoomId) {
-      values.roomTransfers = [...(tenant.roomTransfers || []), { fromRoomId: oldRoomId, toRoomId: values.roomId, date: today() }];
+      const describe = async id => {
+        const room = id && await OwnerRoom.findOne({ where: { id, ownerId }, transaction });
+        const house = room && await BoardingHouse.findOne({
+          where: room.boardingHouseId ? { id: room.boardingHouseId, ownerId } : { ownerId, isPrimary: true }, transaction
+        });
+        return { id: house?.id ?? null, boardingHouseName: house?.name ?? null,
+          roomNumber: room?.roomNumber ?? null, floor: room?.floor ?? null };
+      };
+      const [from, to] = [await describe(oldRoomId), await describe(values.roomId)];
+      values.roomTransfers = [...(tenant.roomTransfers || []), { fromRoomId: oldRoomId, toRoomId: values.roomId, date: today(), from, to }];
+      if (from.id !== to.id) values.amenityAddOns = [];
     }
     const saved = tenant && !returning ? await tenant.update(values, { transaction }) : await OwnerTenant.create({
       ...(returning ? pick(tenant, ['fullName','email','contactNumber','emergencyContact','emergencyPhone']) : {}),
@@ -277,7 +292,7 @@ export async function offerApplication(ownerId, tenantUserId, body, { bulk = fal
       reservationAmountPaid: positivePaymentAmount(body.amountPaid === undefined
         ? app.reservationSubmittedAmount ?? app.reservationFee : body.amountPaid),
     } : {};
-    await app.update({ occupantCount, status: 'accepted_by_owner', roomId: room.id, boardingHouseId: house.id, boardingHouseName: house.name, monthlyRent, moveInDate, ownerNotes: String(body.notes || '').slice(0,2000), acceptedAt: new Date(),
+    await app.update({ occupantCount, amenityAddOns: app.boardingHouseId === house.id ? app.amenityAddOns : [], status: 'accepted_by_owner', roomId: room.id, boardingHouseId: house.id, boardingHouseName: house.name, monthlyRent, moveInDate, ownerNotes: String(body.notes || '').slice(0,2000), acceptedAt: new Date(),
       ...reservationPayment }, { transaction });
     if (approveReservation) await syncOccupancy(ownerId, [room.id], transaction);
     await BarangayNotification.create({ userId: app.tenantId, title: approveReservation ? 'Reservation approved' : 'Room offer received', body: `Review and confirm the offer for ${app.boardingHouseName} on your tenant dashboard.`, type: 'application_offered' }, { transaction });
@@ -305,7 +320,9 @@ export async function confirmOffer(userId, applicationId) {
       await app.update({ status: 'confirmed' }, { transaction });
       await syncOccupancy(app.ownerId, [app.reservationRoomId], transaction);
     }
-    await saveTenant(app.ownerId, null, { occupantCount: app.occupantCount || 1, fullName: user.fullName, email: user.email, contactNumber: user.contactNumber, roomId: app.roomId, monthlyRent: app.monthlyRent, moveInDate: app.moveInDate || today(), status: 'active' }, { transaction, trustedUserId: userId });
+    const agreedAddOns = selectedAmenities(app.amenityAddOns, branch?.amenityAddOns, app.amenityAddOns);
+    const stay = await saveTenant(app.ownerId, null, { occupantCount: app.occupantCount || 1, fullName: user.fullName, email: user.email, contactNumber: user.contactNumber, roomId: app.roomId, monthlyRent: app.monthlyRent, moveInDate: app.moveInDate || today(), status: 'active' }, { transaction, trustedUserId: userId });
+    if (agreedAddOns.length) await stay.update({ amenityAddOns: agreedAddOns }, { transaction });
     await app.update({ status: 'confirmed', confirmedAt: new Date() }, { transaction });
     await user.update({ selectedBoardingHouse: app.boardingHouseName, applicationStatus: 'approved' }, { transaction });
     await closeOtherOffers(userId, transaction, app.id);

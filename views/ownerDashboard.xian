@@ -742,7 +742,7 @@
                 <option value="QR Ph">QR Ph</option>
               </select>
             </label>
-            <label class="block text-sm font-semibold"><span data-review-date-label>Confirmation date</span>
+            <label class="block text-sm font-semibold"><span data-review-date-label>Payment received date</span>
               <input name="confirmedDate" type="date" required class="mt-1 block w-full rounded-xl border border-slate-200 p-2">
             </label>
             <div data-review-reference hidden>
@@ -777,6 +777,17 @@
             + Generate Invoice
           </button>
         </div>
+        <form id="dailyPenaltyForm" class="rounded-xl border border-slate-200 bg-white p-4">
+          <div class="flex flex-wrap items-end gap-2">
+            <label class="text-sm font-semibold">Daily late penalty (₱)
+              <input name="dailyPenaltyRate" type="number" min="0.01" max="99999999.99" step="0.01" placeholder="Off"
+                class="mt-1 block w-48 rounded-lg border border-slate-200 px-3 py-2 text-sm">
+            </label>
+            <button type="submit" class="rounded-lg border bg-white px-4 py-2 text-sm font-bold text-emerald-800">Save penalty setting</button>
+          </div>
+          <p class="mt-2 text-xs text-slate-600">Leave blank to turn it off. Applies to new invoices from their due date in Philippine time, in addition to any invoice penalty.</p>
+          <p data-daily-penalty-status role="status" class="mt-1 text-sm"></p>
+        </form>
         <form id="ownerPaymentSearchForm" role="search" aria-label="Monthly payment search" class="flex w-full max-w-md gap-2">
           <input type="search" id="ownerPaymentSearch" aria-label="Search payments by tenant or room" placeholder="Search by tenant name or room number" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
           <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-800">Search</button>
@@ -1018,27 +1029,16 @@
             <option value="">Loading boarding houses…</option>
           </select>
         </label>
-        <form id="amenitiesForm">
-          <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Wi-Fi"> Wi-Fi</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Parking"> Parking</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="CCTV"> CCTV</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Kitchen"> Kitchen</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Laundry Area"> Laundry Area</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Air-conditioning"> Air-conditioning</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Study Area"> Study Area</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Hot Shower"> Hot Shower</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Security Guard"> Security Guard</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Generator"> Generator</label>
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="amenities" value="Pets Allowed"> Pets Allowed</label>
+        <p id="includedAmenities" class="text-sm text-slate-600" hidden></p>
+        <form id="amenitiesForm" class="space-y-3">
+          <h3 class="font-bold">Monthly amenity add-ons</h3>
+          <p class="text-sm text-slate-600">Tenants choose which add-ons to include on new rent invoices. Enter ₱0 for a free option.</p>
+          <div id="amenityAddOnRows" class="space-y-2"></div>
+          <div class="flex flex-wrap gap-2">
+            <button id="addAmenityRow" type="button" class="rounded-lg border px-4 py-2 text-sm font-semibold">Add amenity</button>
+            <button type="submit" disabled class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Save add-ons</button>
           </div>
-
-          <label class="mt-4 block text-sm font-semibold text-slate-700">Other amenities
-            <textarea name="customAmenities" rows="2" class="mt-1 w-full rounded-lg border border-slate-200 p-2.5 text-sm" placeholder="Enter one amenity per line"></textarea>
-          </label>
-          <button type="submit" disabled class="bg-emerald-700 text-white px-5 py-2.5 rounded-lg text-sm font-semibold hover:bg-emerald-800 transition mt-4 disabled:opacity-50">
-            Save Amenities
-          </button>
+          <p id="amenitySettingsMessage" role="status" class="text-sm"></p>
         </form>
       </section>
 
@@ -1224,7 +1224,7 @@
       <div>
         <label class="block text-xs font-bold text-slate-600 mb-1">Description</label>
         <textarea id="bhModalDescription" name="description" rows="2" class="w-full rounded-xl border border-slate-200 p-2.5 text-xs font-semibold focus:border-emerald-600 outline-none" placeholder="Describe this boarding house branch, amenities, or features..."></textarea>
-        <div class="grid grid-cols-2 gap-3 mt-3"><label class="text-xs font-bold">Property type<select id="bhModalType" class="w-full rounded-lg border p-2"><option>Boarding House</option><option>Dormitory</option><option>Apartment</option><option>Bedspace Residence</option><option>Family Rental</option><option>Mixed</option></select></label><label class="text-xs font-bold">Number of floors<input type="number" id="bhModalFloors" min="1" max="50" value="1" class="w-full rounded-lg border p-2"></label></div><label class="mt-3 block text-xs font-bold text-slate-600">Amenities for this property</label><textarea id="bhModalAmenities" class="w-full rounded-xl border border-slate-200 p-2.5 text-sm" placeholder="Wi-Fi, water, study area..."></textarea>
+        <div class="grid grid-cols-2 gap-3 mt-3"><label class="text-xs font-bold">Property type<select id="bhModalType" class="w-full rounded-lg border p-2"><option>Boarding House</option><option>Dormitory</option><option>Apartment</option><option>Bedspace Residence</option><option>Family Rental</option><option>Mixed</option></select></label><label class="text-xs font-bold">Number of floors<input type="number" id="bhModalFloors" min="1" max="50" value="1" class="w-full rounded-lg border p-2"></label></div>
         <div class="mt-3 grid grid-cols-2 gap-3"><label class="text-xs font-bold text-slate-600">Monthly rent per room (₱)<input type="text" id="bhModalRentPerRoom" maxlength="120" class="mt-1 w-full rounded-lg border p-2" placeholder="e.g. 3200"></label><label class="text-xs font-bold text-slate-600">Monthly rent per head (₱)<input type="text" id="bhModalRentPerHead" maxlength="120" class="mt-1 w-full rounded-lg border p-2" placeholder="e.g. 1000"></label></div>
         <label class="mt-3 block text-xs font-bold text-slate-600">House rules for this property</label><textarea id="bhModalRules" class="w-full rounded-xl border border-slate-200 p-2.5 text-sm" placeholder="Quiet hours, visitors, house rules..."></textarea>
 
@@ -2145,7 +2145,6 @@
       document.getElementById('bhModalType').value = targetBh.propertyType || 'Boarding House';
       document.getElementById('bhModalFloors').value = targetBh.floorCount || 3;
       document.getElementById('bhModalDescription').value = targetBh.description || '';
-      document.getElementById('bhModalAmenities').value = parseBranchAmenities(targetBh.amenities).join(', ');
       document.getElementById('bhModalRules').value = targetBh.houseRules || '';
       document.getElementById('bhModalRentPerRoom').value = targetBh.rentPerRoomLabel ?? targetBh.rentPerRoom ?? '';
       document.getElementById('bhModalRentPerHead').value = targetBh.rentPerHeadLabel ?? targetBh.rentPerHead ?? '';
@@ -2240,7 +2239,7 @@
     const payload = {
       name, barangay, address, description, latitude, longitude,
       propertyType: document.getElementById('bhModalType').value, floorCount: document.getElementById('bhModalFloors').value,
-      amenities: JSON.stringify(parseBranchAmenities(document.getElementById('bhModalAmenities').value)), houseRules: document.getElementById('bhModalRules').value,
+      houseRules: document.getElementById('bhModalRules').value,
       rentPerRoom: document.getElementById('bhModalRentPerRoom').value, rentPerHead: document.getElementById('bhModalRentPerHead').value,
       mapPin: `Coordinates: ${latitude}, ${longitude}`
     };
@@ -2696,13 +2695,23 @@
     renderOwnerTenants();
   }
 
+  function assignmentHistory(tenant) {
+    if (!tenant.roomTransfers?.length) return '';
+    const room = entry => [entry?.boardingHouseName, entry?.roomNumber && `Room ${entry.roomNumber}`, entry?.floor].filter(Boolean).join(' · ') || 'Unassigned or unavailable';
+    return `<details class="mt-2 text-xs font-normal text-slate-600">
+      <summary class="cursor-pointer font-semibold text-emerald-800">Assignment history</summary>
+      <ul class="mt-1 space-y-1">${tenant.roomTransfers.slice().reverse().map(change =>
+        `<li><time>${esc(change.date)}</time> · ${esc(room(change.from))} → ${esc(room(change.to))}</li>`).join('')}</ul>
+    </details>`;
+  }
+
   function renderOwnerTenants() {
     const archived = manageTenantView === 'archive';
     const state = ownerTenantsTable.dataset.state;
     const tenants = tenantRecords.filter(tenant => tenantMatches(tenant, appliedTenantSearch));
     const tenantRow = t => `
         <tr class="border-b border-slate-100 hover:bg-slate-50/50 transition">
-          <td class="p-4 font-bold text-slate-800">${esc(t.fullName)}<p class="text-xs font-medium text-slate-500">${esc(t.status)} · ${t.occupantCount || 1} occupant(s)${t.bedNumber ? ' · Bed '+Number(t.bedNumber) : ''}</p>${t.moveOutRequestedDate ? `<p class="mt-1 text-xs text-amber-800">Move-out requested for ${esc(t.moveOutRequestedDate)}</p>` : ''}${t.moveOutDate ? `<p class="mt-1 text-xs text-slate-500">Moved out ${esc(t.moveOutDate)}</p>` : ''}</td>
+          <td class="p-4 font-bold text-slate-800">${esc(t.fullName)}<p class="text-xs font-medium text-slate-500">${esc(t.status)} · ${t.occupantCount || 1} occupant(s)${t.bedNumber ? ' · Bed '+Number(t.bedNumber) : ''}</p>${t.moveOutRequestedDate ? `<p class="mt-1 text-xs text-amber-800">Move-out requested for ${esc(t.moveOutRequestedDate)}</p>` : ''}${t.moveOutDate ? `<p class="mt-1 text-xs text-slate-500">Moved out ${esc(t.moveOutDate)}</p>` : ''}${assignmentHistory(t)}</td>
           <td class="p-4 text-xs text-slate-500">${esc(t.contactNumber || t.email || '—')}</td>
           <td class="p-4">${t.roomId ? 'Room ' + esc(t.roomNumber || t.roomId) : '<span class="text-slate-400 text-xs">Unassigned</span>'}<p class="text-xs text-slate-500">${[t.boardingHouseName, t.floor].filter(Boolean).map(esc).join(' · ')}</p></td>
           <td class="p-4 font-semibold text-emerald-700">₱${Number(t.monthlyRent || 0).toLocaleString()}</td>
@@ -3321,6 +3330,26 @@
   let paymentSearch = '';
   let paymentListRequest = 0;
   const paymentsTable = document.getElementById('paymentsTable');
+  const dailyPenaltyForm = document.getElementById('dailyPenaltyForm');
+  const dailyPenaltyField = dailyPenaltyForm.elements.dailyPenaltyRate;
+  dailyPenaltyField.addEventListener('input', () => { dailyPenaltyField.dataset.edited = 'true'; });
+  dailyPenaltyForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = dailyPenaltyForm.querySelector('button');
+    const status = dailyPenaltyForm.querySelector('[data-daily-penalty-status]');
+    button.disabled = true;
+    try {
+      const data = await ownerRequest('/owner-dashboard/api/billing-policy', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ dailyPenaltyRate: dailyPenaltyField.value || null })
+      });
+      dailyPenaltyField.value = data.dailyPenaltyRate ?? '';
+      delete dailyPenaltyField.dataset.edited;
+      status.textContent = data.message;
+    } catch (error) { status.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
+
   document.getElementById('ownerPaymentSearchForm').addEventListener('submit', event => {
     event.preventDefault();
     paymentSearch = document.getElementById('ownerPaymentSearch').value.trim().toLowerCase();
@@ -3340,10 +3369,11 @@
       paymentsTable.innerHTML = '<tr><td colspan="6" class="p-6 text-center text-sm text-slate-500">Loading monthly payments…</td></tr>';
     }
     try {
-      const { data, today } = await ownerRequest(`/owner-dashboard/api/payments${query}`);
+      const { data, today, dailyPenaltyRate } = await ownerRequest(`/owner-dashboard/api/payments${query}`);
       if (sequence !== paymentListRequest || query !== branchQuery('payments')) return;
       ownerBills = data;
       ownerPaymentToday = today;
+      if (!dailyPenaltyField.dataset.edited) dailyPenaltyField.value = dailyPenaltyRate ?? '';
       renderOwnerPayments();
     } catch (error) {
       if (sequence !== paymentListRequest) return;
@@ -3363,6 +3393,9 @@
       <tr class="border-b border-slate-100 hover:bg-slate-50/50">
         <td class="p-4 font-bold text-slate-800">${esc(p.tenantName || 'Tenant #' + p.tenantId)}<p class="text-xs font-normal text-slate-500">${esc(p.method === 'Cash' ? 'Cash on Hand' : p.method || 'Unpaid')} ${esc(p.reference || '')}</p><p class="text-xs font-normal text-slate-500">${[p.boardingHouseName, p.roomNumber && 'Room ' + p.roomNumber].filter(Boolean).map(esc).join(' · ')}</p></td>
         <td class="p-4">${paymentAmountText(p.totalAmount ?? p.amount)}
+          ${(p.amenityAddOns || []).map(item => `<p class="text-xs text-slate-600">${esc(item.name)} · ${paymentAmountText(item.monthlyPrice)}</p>`).join('')}
+          ${Number(p.penalty) ? `<p class="text-xs text-slate-600">Invoice penalty · ${paymentAmountText(p.penalty)}</p>` : ''}
+          ${Number(p.latePenalty) ? `<p class="text-xs text-rose-700">Daily late penalty · ${paymentAmountText(p.latePenalty)}</p>` : ''}
           ${p.status === 'paid' ? `<p class="text-xs font-semibold text-emerald-800">Received ${paymentAmountText(p.amountPaid ?? p.totalAmount ?? p.amount)}</p>` : ''}
         </td>
         <td class="p-4 text-xs">${p.dueDate}
@@ -3531,14 +3564,19 @@
     paymentReview.elements.amountPaid.disabled = decline;
     paymentReview.querySelector('[data-review-amount]').hidden = decline;
     paymentReview.elements.notes.required = decline;
-    paymentReview.querySelector('[data-review-date-label]').textContent = decline ? 'Review date' : 'Confirmation date';
+    paymentReview.querySelector('[data-review-date-label]').textContent = decline ? 'Review date' : 'Payment received date';
     paymentReview.querySelector('[data-review-notes-label]').textContent = decline ? 'Reason for declining (required)' : 'Notes (optional)';
     reviewSubmitButton.textContent = decline ? 'Decline payment' : 'Confirm payment';
     reviewSubmitButton.classList.toggle('bg-rose-700', decline);
     reviewSubmitButton.classList.toggle('bg-emerald-700', !decline);
   }
   paymentReview.elements.method.addEventListener('change', updatePaymentReviewDecision);
-  paymentReview.elements.decision.addEventListener('change', updatePaymentReviewDecision);
+  paymentReview.elements.decision.addEventListener('change', () => {
+    const bill = ownerBills.find(item => item.id === Number(paymentReview.dataset.billId));
+    paymentReview.elements.confirmedDate.value = paymentReview.elements.decision.value === 'decline'
+      ? ownerPaymentToday : (bill?.submittedPaidDate || ownerPaymentToday);
+    updatePaymentReviewDecision();
+  });
 
   function reviewPayment(id) {
     const bill = ownerBills.find(item => item.id === id);
@@ -3548,7 +3586,7 @@
     paymentReview.dataset.submissionId = bill.submissionId || '';
     paymentReviewError.textContent = '';
     paymentReview.elements.method.value = bill.submittedMethod || bill.method || 'Cash';
-    paymentReview.elements.confirmedDate.value = ownerPaymentToday;
+    paymentReview.elements.confirmedDate.value = bill.submittedPaidDate || ownerPaymentToday;
     paymentReview.elements.confirmedDate.max = ownerPaymentToday;
     const reference = bill.submittedMethod ? bill.submittedReference : bill.reference;
     paymentReview.elements.reference.value = reference || '';
@@ -3569,6 +3607,9 @@
     document.getElementById('paymentReviewSummary').textContent =
       [bill.tenantName, bill.isAdvance ? 'Advance rent' : '', bill.month, `Rent due ${paymentAmountText(bill.totalAmount)}`, state].filter(Boolean).join(' · ');
     const details = [
+      ['Monthly amenity add-ons', (bill.amenityAddOns || []).map(item => `${item.name} (${paymentAmountText(item.monthlyPrice)})`).join(', ')],
+      ['Invoice penalty', Number(bill.penalty) ? paymentAmountText(bill.penalty) : null],
+      ['Daily late penalty', Number(bill.latePenalty) ? paymentAmountText(bill.latePenalty) : null],
       ['Payment method', bill.submittedMethod || bill.method],
       ['Tenant date paid', bill.submittedPaidDate],
       ['Reported amount paid', paymentAmountText(bill.submittedAmount)],
@@ -3952,33 +3993,71 @@ async function loadLegacyNotifications() {
     return (value || '').split(/[,\n]/).map(item => item.trim()).filter(Boolean);
   }
 
+  const amenityForm = document.getElementById('amenitiesForm');
+  const amenityRows = document.getElementById('amenityAddOnRows');
+  const amenityMessage = document.getElementById('amenitySettingsMessage');
+
+  function addAmenityRow(item = {}) {
+    if (amenityRows.children.length >= 30) {
+      amenityMessage.textContent = 'A boarding house can have up to 30 add-ons.';
+      return;
+    }
+    const row = document.createElement('div');
+    row.className = 'flex flex-wrap items-end gap-2 rounded-xl border p-3';
+    row.innerHTML = `
+      <label class="min-w-32 flex-1 text-sm font-semibold">Amenity name
+        <input data-amenity-name required maxlength="100" class="mt-1 block w-full rounded-lg border p-2 font-normal">
+      </label>
+      <label class="text-sm font-semibold">Monthly price (₱)
+        <input data-amenity-price required type="number" min="0" max="999999.99" step="0.01" class="mt-1 block w-36 rounded-lg border p-2 font-normal">
+      </label>
+      <button type="button" class="rounded-lg border px-3 py-2 text-sm text-rose-700">Remove</button>`;
+    row.querySelector('[data-amenity-name]').value = item.name ?? '';
+    row.querySelector('[data-amenity-price]').value = item.monthlyPrice ?? '';
+    row.querySelector('button').onclick = () => row.remove();
+    amenityRows.append(row);
+  }
+
+  document.getElementById('addAmenityRow').onclick = () => {
+    addAmenityRow();
+    amenityRows.lastElementChild?.querySelector('input').focus();
+  };
+
   async function loadAmenities() {
     if (!_allBoardingHouses.length) await loadBoardingHouses();
     const house = _allBoardingHouses.find(item => item.id === panelBranch('amenities'));
-    const form = document.getElementById('amenitiesForm');
-    const amenities = parseBranchAmenities(house?.amenities);
-    const checkboxes = [...form.querySelectorAll('input[type="checkbox"]')];
-    for (const checkbox of checkboxes) checkbox.checked = amenities.includes(checkbox.value);
-    form.elements.customAmenities.value = amenities.filter(item => !checkboxes.some(checkbox => checkbox.value === item)).join('\n');
-    form.querySelector('button[type=submit]').disabled = !house;
+    const legacy = parseBranchAmenities(house?.amenities);
+    const included = document.getElementById('includedAmenities');
+    included.hidden = !legacy.length;
+    included.textContent = legacy.length ? 'Included amenities: ' + legacy.join(', ') : '';
+    amenityRows.replaceChildren();
+    for (const item of house?.amenityAddOns || []) addAmenityRow(item);
+    amenityForm.querySelector('[type=submit]').disabled = !house;
+    document.getElementById('addAmenityRow').disabled = !house;
+    amenityMessage.textContent = '';
   }
 
-  document.getElementById('amenitiesForm').addEventListener('submit', async event => {
+  amenityForm.addEventListener('submit', async event => {
     event.preventDefault();
     const houseId = panelBranch('amenities');
-    if (!houseId) return;
-    const form = event.currentTarget;
-    const checked = [...form.querySelectorAll('input[type="checkbox"]:checked')].map(input => input.value);
-    const amenities = [...new Set([...checked, ...parseBranchAmenities(form.elements.customAmenities.value)])];
+    const house = _allBoardingHouses.find(item => item.id === houseId);
+    if (!house) return;
+    const button = amenityForm.querySelector('[type=submit]');
+    if (button.disabled) return;
+    button.disabled = true;
+    const amenityAddOns = [...amenityRows.children].map(row => ({
+      name: row.querySelector('[data-amenity-name]').value,
+      monthlyPrice: row.querySelector('[data-amenity-price]').value
+    }));
     try {
-      const { data } = await ownerRequest(`/owner-dashboard/api/boarding-houses/${houseId}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amenities: JSON.stringify(amenities) })
+      const { data, message } = await ownerRequest(`/owner-dashboard/api/boarding-houses/${houseId}/amenity-add-ons`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amenityAddOns })
       });
-      const house = _allBoardingHouses.find(item => item.id === houseId);
-      if (house) house.amenities = data.amenities;
-      ownerToast('Branch amenities saved.');
-    } catch (error) { ownerToast(error.message, true); }
+      house.amenityAddOns = data.amenityAddOns;
+      if (panelBranch('amenities') === houseId) amenityMessage.textContent = message;
+    } catch (error) {
+      if (panelBranch('amenities') === houseId) amenityMessage.textContent = error.message;
+    } finally { button.disabled = false; }
   });
 
   // ─── House Rules ───

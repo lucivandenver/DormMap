@@ -1,3 +1,4 @@
+import { amenityTotal } from './amenityAddOns.js';
 import { hasRecordedRentReference } from './rentPaymentRecords.js';
 import { randomUUID } from 'node:crypto';
 import { capsRentPaymentAtBalance, positivePaymentAmount, rentBillRemaining } from './paymentAmounts.js';
@@ -76,8 +77,9 @@ async function advanceRentBill(rental, tenantUserId, month, transaction) {
   const primary = !room?.boardingHouseId && await BoardingHouse.findOne({
     where: { ownerId: rental.ownerId, isPrimary: true }, transaction
   });
+  if (Number(rental.monthlyRent) + amenityTotal(rental.amenityAddOns) > 99999999.99) fail('The rent and add-ons exceed the supported amount.');
   return OwnerPayment.create({
-    isAdvance: true, ownerId: rental.ownerId, tenantId: rental.id, roomId: rental.roomId,
+    amenityAddOns: rental.amenityAddOns, isAdvance: true, ownerId: rental.ownerId, tenantId: rental.id, roomId: rental.roomId,
     boardingHouseId: room?.boardingHouseId || primary?.id || null, month, dueDate, amount: rental.monthlyRent
   }, { transaction });
 }
@@ -104,8 +106,8 @@ export async function submitRentPayment(user, id, fields, proof) {
     const method = fields.method;
     if (!ownerPaymentConfig(owner).methods.includes(method)) fail('Select a payment method accepted by your owner.');
     const date = validatePaidDate(fields.paidDate);
-    const submittedAmount = fields.amountPaid === undefined ? rentBillRemaining(bill) : positivePaymentAmount(fields.amountPaid);
-    if (capsRentPaymentAtBalance(bill) && submittedAmount > rentBillRemaining(bill)) fail('The reported amount cannot exceed rent remaining for this month.');
+    const submittedAmount = fields.amountPaid === undefined ? rentBillRemaining(bill, date) : positivePaymentAmount(fields.amountPaid);
+    if (capsRentPaymentAtBalance(bill) && submittedAmount > rentBillRemaining(bill, date)) fail('The reported amount cannot exceed rent remaining for this month.');
     const qrPayment = usesPaymentQr(method);
     const reference = qrPayment ? paymentReference(fields.reference, method) : null;
     if (qrPayment && !proof) fail(`Upload your ${method} proof of payment.`);

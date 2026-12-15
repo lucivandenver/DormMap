@@ -100,8 +100,12 @@
     return [...new Set(items.filter(item => typeof item === 'string').map(item => item.trim()).filter(Boolean))];
   }
 
+  const amenityCurrency = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
   window.dormMapListingAmenityChips = house => {
     const amenities = listingItems(parseListingField(house.amenities), /[,;\r\n]+/);
+    for (const { name, monthlyPrice } of house.amenityAddOns || []) {
+      amenities.push(`${name} · ${amenityCurrency.format(monthlyPrice)}/month add-on`);
+    }
     if (!amenities.length) return null;
     const list = document.createElement('ul');
     list.className = 'dormmap-listing-amenities';

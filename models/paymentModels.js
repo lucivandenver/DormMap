@@ -22,6 +22,7 @@ export const Payment = sequelize.define('Payment', {
   currency: { type: DataTypes.STRING, allowNull: false, defaultValue: 'PHP' },
   amount: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
   baseAmount: { type: DataTypes.DECIMAL(10, 2), allowNull: false },
+  amenityAddOns: { type: DataTypes.JSON, allowNull: true },
   penaltyAmount: { type: DataTypes.DECIMAL(10, 2), allowNull: false, defaultValue: 0 },
   status: {
     type: DataTypes.ENUM('PENDING', 'PROCESSING', 'SUCCEEDED', 'FAILED', 'EXPIRED', 'CANCELLED', 'REFUNDED'),

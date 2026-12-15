@@ -52,6 +52,8 @@ router.get('/api/permit-renewals', controller.listPermitRenewals);
 router.patch('/api/permit-renewals/:id/review', controller.reviewPermitRenewal);
 
 // CRUD Collections
+router.get('/api/permit-owners', controller.searchPermitOwners);
+
 for (const [path, c] of [['barangays', controller.barangays], ['institutions', controller.institutions], ['permits', controller.permits]]) {
   router.get(`/api/${path}`, c.list);
   router.post(`/api/${path}`, c.create);

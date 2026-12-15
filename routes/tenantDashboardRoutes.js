@@ -11,6 +11,7 @@ import {
   tenantDashboardPage,
   overview,
   getMyRoom,
+  updateTenantAmenities,
   getStayHistory,
   submitMoveOut,
   getPaymentHistory,
@@ -67,6 +68,7 @@ router.get('/', tenantDashboardPage);
 // API Endpoints
 router.get('/api/overview', overview);
 router.get('/api/my-room', getMyRoom);
+router.patch('/api/my-room/amenity-add-ons', updateTenantAmenities);
 router.post('/api/boarding-house-rating', submitBoardingHouseRating);
 router.get('/api/stays', getStayHistory);
 router.post('/api/stays/move-out', submitMoveOut);

@@ -887,14 +887,66 @@ function placeValues(values, creating) {
 
 const crud = (Model, entityType, fields, validate = values => values) => ({
   list: async (req, res, next) => { try { const where = req.query.search ? { name: { [Op.like]: `%${req.query.search}%` } } : {}; res.json({ data: await Model.findAll({ where, order: [['createdAt', 'DESC']] }) }); } catch (e) { next(e); } },
-  create: async (req, res, next) => { try { const record = await Model.create(validate(recordValues(req.body, fields), true)); await audit(req, 'create', entityType, record.id); res.status(201).json({ data: record }); } catch (e) { next(e); } },
-  update: async (req, res, next) => { try { const record = await Model.findByPk(req.params.id); if (!record) return res.status(404).json({ error: `${entityType} not found.` }); await record.update(validate(recordValues(req.body, fields), false)); await audit(req, 'update', entityType, record.id); res.json({ data: record }); } catch (e) { next(e); } },
+  create: async (req, res, next) => { try { const record = await Model.create(await validate(recordValues(req.body, fields), true)); await audit(req, 'create', entityType, record.id); res.status(201).json({ data: record }); } catch (e) { next(e); } },
+  update: async (req, res, next) => { try { const record = await Model.findByPk(req.params.id); if (!record) return res.status(404).json({ error: `${entityType} not found.` }); await record.update(await validate(recordValues(req.body, fields), false, record)); await audit(req, 'update', entityType, record.id); res.json({ data: record }); } catch (e) { next(e); } },
   remove: async (req, res, next) => { try { const record = await Model.findByPk(req.params.id); if (!record) return res.status(404).json({ error: `${entityType} not found.` }); await record.destroy(); await audit(req, 'delete', entityType, record.id, entityType === 'Barangay' ? { barangay: record.name } : {}); res.json({ message: 'Record deleted.' }); } catch (e) { next(e); } },
 });
 
 export const barangays = crud(Barangay, 'Barangay', ['name', 'officialName', 'officialEmail', 'latitude', 'longitude', 'isActive']);
 export const institutions = crud(EducationalInstitution, 'EducationalInstitution', ['name', 'schoolType', 'address', 'latitude', 'longitude', 'barangay', 'isActive'], placeValues);
-export const permits = crud(BusinessPermit, 'BusinessPermit', ['ownerId', 'permitNumber', 'issueDate', 'expirationDate', 'status', 'documentUrl', 'notes']);
+
+async function permitValues(values, creating, existing) {
+  if (creating || ('ownerId' in values && Number(values.ownerId) !== existing.ownerId)) {
+    const id = Number(values.ownerId);
+    const owner = Number.isSafeInteger(id) && id > 0 && await User.findOne({
+      where: { id, accountType: 'boarding_house_owner', isArchived: false }, attributes: ['id']
+    });
+    if (!owner) throw Object.assign(new Error('Select a boarding house owner.'), { status: 422 });
+    values.ownerId = owner.id;
+  }
+  if (values.issueDate === '') values.issueDate = null;
+  return values;
+}
+
+const permitRecords = crud(BusinessPermit, 'BusinessPermit', [
+  'ownerId', 'permitNumber', 'issueDate', 'expirationDate', 'status', 'documentUrl', 'notes'
+], permitValues);
+const permitOwnerAttributes = ['id', 'fullName', 'boardingHouseName', 'barangay'];
+
+export const permits = {
+  ...permitRecords,
+  list: async (req, res, next) => {
+    try {
+      const records = await BusinessPermit.findAll({ order: [['createdAt', 'DESC'], ['id', 'DESC']], raw: true });
+      const owners = await User.findAll({
+        where: { id: [...new Set(records.map(record => record.ownerId))], accountType: 'boarding_house_owner' },
+        attributes: permitOwnerAttributes, raw: true
+      });
+      const ownersById = new Map(owners.map(owner => [owner.id, owner]));
+      res.json({ data: records.map(record => ({ ...record, owner: ownersById.get(record.ownerId) || null })) });
+    } catch (error) { next(error); }
+  }
+};
+
+export const searchPermitOwners = async (req, res, next) => {
+  try {
+    const query = req.query.search ?? '';
+    if (typeof query !== 'string' || query.length > 120) {
+      return res.status(422).json({ error: 'Enter an owner or boarding house name up to 120 characters.' });
+    }
+    const where = { accountType: 'boarding_house_owner', isArchived: false };
+    const terms = query.trim().split(/\s+/).filter(Boolean);
+    if (terms.length) {
+      where[Op.and] = terms.map(term => {
+        const pattern = '%' + term.replace(/[\\%_]/g, '\\$&') + '%';
+        return { [Op.or]: [{ fullName: { [Op.like]: pattern } }, { boardingHouseName: { [Op.like]: pattern } }] };
+      });
+    }
+    const data = await User.findAll({ where, attributes: permitOwnerAttributes,
+      order: [['fullName', 'ASC'], ['id', 'ASC']], limit: 30, raw: true });
+    res.json({ data });
+  } catch (error) { next(error); }
+};
 export const listAudit = async (req, res, next) => {
   try {
     const { data, pagination } = await activityPage(AdminAuditLog, {}, req.query.page);

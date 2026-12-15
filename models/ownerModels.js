@@ -12,6 +12,7 @@ export const BoardingHouse = sequelize.define('BoardingHouse', {
   picture:      { type: DataTypes.TEXT,    allowNull: true },
   description:  { type: DataTypes.TEXT,    allowNull: true },
   amenities:    { type: DataTypes.TEXT,    allowNull: true },
+  amenityAddOns: { type: DataTypes.JSON, allowNull: true },
   houseRules:   { type: DataTypes.TEXT,    allowNull: true },
   rentPerRoom:  { type: DataTypes.DECIMAL(10,2), allowNull: true },
   rentPerHead:  { type: DataTypes.DECIMAL(10,2), allowNull: true },
@@ -65,6 +66,7 @@ export const OwnerTenant = sequelize.define('OwnerTenant', {
   moveOutDate:      { type: DataTypes.DATEONLY, allowNull: true },
   moveOutRequestedDate: { type: DataTypes.DATEONLY, allowNull: true },
   roomTransfers: { type: DataTypes.JSON, allowNull: true },
+  amenityAddOns: { type: DataTypes.JSON, allowNull: true },
   monthlyRent:      { type: DataTypes.DECIMAL(10,2), allowNull: true },
   balance:          { type: DataTypes.DECIMAL(10,2), allowNull: false, defaultValue: 0 },
   contractStart:    { type: DataTypes.DATEONLY, allowNull: true },
@@ -104,6 +106,9 @@ const manualPaymentColumns = {
 
 export const OwnerPayment = sequelize.define('OwnerPayment', {
   ...manualPaymentColumns,
+  amenityAddOns: { type: DataTypes.JSON, allowNull: true },
+  dailyPenaltyRate: { type: DataTypes.DECIMAL(10,2), allowNull: true },
+  settledLatePenalty: { type: DataTypes.DECIMAL(10,2), allowNull: true },
   boardingHouseId: { type: DataTypes.INTEGER, allowNull: true },
   ownerId:       { type: DataTypes.INTEGER, allowNull: false },
   tenantId:      { type: DataTypes.INTEGER, allowNull: false },
